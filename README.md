@@ -89,6 +89,7 @@ Step by step: [firmware/README.md](firmware/README.md). Making a release: [RELEA
 - [x] Tested on the PC: Steam (Big Picture) writes colour changes to the stand-in files (`--watch`), with no kernel module loaded
 - [ ] Test the whole chain on the PC: service + board + bar, and the bar remembering its state at power-on
 - [ ] Optional: the PC tells the board its Bluetooth address and paired controllers over the same link
+- [ ] Idea (Mat): HA setting for the bar's look at power-on, before Steam takes over: **restore previous** or **defined**, with colour, brightness and solid or breathing
 
 ## Licence
 

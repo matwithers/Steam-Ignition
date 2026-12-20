@@ -1,0 +1,28 @@
+# ESPHome
+.esphome/
+**/.esphome/
+secrets.yaml
+**/secrets.yaml
+*.bin
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Kernel module build output
+*.o
+*.ko
+*.mod
+*.mod.c
+*.cmd
+.*.cmd
+modules.order
+Module.symvers
+.tmp_versions/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

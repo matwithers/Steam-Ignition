@@ -1,0 +1,91 @@
+# C0M4T Ignition
+
+Power, wake and light bar control for DIY Steam Machines, built on an ESP32 and ESPHome.
+
+The C0M4T Ignition board sits between the case and the motherboard. It sees whether the PC is
+on, asleep or off, presses the power button for you, wakes the PC when you switch on a game
+controller, and drives the ARGB light bar on the front of the case. It shows up in
+Home Assistant as an ESPHome device.
+
+![C0M4T Ignition board](docs/img/board.png)
+
+## Features
+
+| Feature | How | Status |
+|---|---|---|
+| PC state (on / asleep / off) in Home Assistant | Reads the motherboard PWR LED header through an optocoupler, blinking = asleep | Written, compiles. Needs hardware test |
+| Power on, sleep, wake, force off from Home Assistant | Pulses the motherboard PWR SW header through an optocoupler | Written, compiles. Needs hardware test |
+| Case power button and power LED | Wired through the board in hardware, so they work even with the ESP32 off | Done (hardware) |
+| Wake on controller | While the PC is off or asleep the ESP32 takes the PC's Bluetooth address, so a paired controller that tries to reconnect reaches the ESP32 instead, which then presses power. Classic BT and BLE (Xbox). | Written, compiles. Needs hardware test |
+| Configure from Home Assistant | ESPHome entities for controller addresses, wake on/off, guard time | Written |
+| ARGB light bar | ESPHome addressable light on the ARGB header | Basic light with effects |
+| SteamOS controls the light bar like a real Steam Machine | Linux kernel module that provides the same `valve-leds` light bar Steam drives, and a service that forwards it to the board over USB | Phase 2 |
+
+## How it fits together
+
+```
+          Home Assistant  <── Wi-Fi (ESPHome API) ──┐
+                                                    │
+ Case PWR SW ──┐  (wired straight through)    ┌──────┴──────────┐
+ Case PWR LED <┤                             │  ESP32 DevKit V1 │
+               ├── C0M4T Ignition carrier ───┤  (ESPHome)       │── ARGB ──> front LED bar (SATA 5 V)
+ MB PWR SW  <──┤   (optocouplers U2, U3)     └──────┬──────────┘
+ MB PWR LED ──>┘                                    │ USB (DevKit USB-UART) to MB USB header, powers ESP32
+                                                    ▼
+                                         SteamOS: valve-leds shim + bridge service (phase 2)
+
+ Game controller ── Bluetooth ──> PC (when on)  /  ESP32 spoofing the PC address (when off/asleep)
+```
+
+More detail: [docs/architecture.md](docs/architecture.md). Pinout and electrical notes:
+[docs/hardware.md](docs/hardware.md).
+
+## Repository layout
+
+| Path | What |
+|---|---|
+| [`firmware/`](firmware/README.md) | ESPHome config and external components for the board |
+| [`firmware/reference/`](firmware/reference/) | The first working prototype config, kept for reference |
+| [`linux/`](linux/README.md) | PC-side light bar code for SteamOS (phase 2) |
+| [`docs/`](docs/) | Hardware and architecture documents |
+| [`static/`](static/) | Install web page (GitHub Pages) |
+| [`.github/workflows/`](.github/workflows/) | Firmware build and release pipeline ([RELEASING.md](RELEASING.md)) |
+| [`CLAUDE.md`](CLAUDE.md) | Rules and context for AI assistants working on this repo |
+
+## Getting started
+
+Install from the web page (<https://matwithers.github.io/Steam-Ignition/>, once the repository is
+public), then add the board in Home Assistant. No YAML, no ESPHome Device Builder.
+Step by step: [firmware/README.md](firmware/README.md). Making a release: [RELEASING.md](RELEASING.md).
+
+## Roadmap
+
+### Phase 0: understand and document (now)
+- [x] CLAUDE.md, READMEs, hardware and architecture docs
+- [x] Keep the prototype config as a reference
+- [x] Pinout and jumpers from the board renders (Rev H)
+- [ ] Prototype external components (`classic_bt_scanner`, `steam_bar_composer`): source not available yet, so phase 1 writes its own Bluetooth wake component
+
+### Phase 1: Home Assistant, power and controller wake
+- [x] New `firmware/c0m4t-ignition.yaml` built from the prototype, with all pins in `substitutions`
+- [x] PC state as On / Sleeping / Off, using LED blink detection (not just a long `delayed_off`)
+- [x] Buttons in HA: Power (short press), Force off (long press), plus a `switch` that turns the PC on/off by state
+- [x] Controller wake for Classic BT controllers (DualSense, DualShock 4, Switch Pro, 8BitDo) with the PC address spoofed only while the PC is off or asleep
+- [x] Controller wake for BLE controllers (Xbox Series, newer 8BitDo) by passive scanning for their address
+- [x] PC Bluetooth address and controller addresses set from Home Assistant, not hard-coded
+- [x] One generic firmware for every board: shows up in HA's Discovered list, user picks name and area
+- [x] Install from a web page, updates offered in Home Assistant, no YAML for users
+- [ ] Make the repository public and do the first release ([RELEASING.md](RELEASING.md))
+- [x] Guard time after shutdown so a controller turning itself off does not turn the PC back on
+- [ ] Test all of the above on the real board, with a DualSense and an Xbox controller
+
+### Phase 2: LED bar
+- [ ] Linux kernel module providing `/sys/class/leds/valve-leds[0..16]` (what Steam writes on a real Steam Machine)
+- [ ] Bridge service: reads the light bar state, renders Steam's effects, sends frames to the board over USB serial
+- [ ] Firmware: serial link protocol and an effect that shows PC frames, falling back to HA effects when the PC is off
+- [ ] Optional: the PC tells the board its Bluetooth address and paired controllers over the same link
+- [ ] DKMS packaging and an installer that copes with SteamOS's read-only root
+
+## Licence
+
+To be decided. Note that any kernel module in `linux/` must be GPL-2.0 compatible.

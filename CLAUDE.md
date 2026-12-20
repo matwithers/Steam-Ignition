@@ -31,6 +31,11 @@ Work is done in this order. Don't jump ahead without being asked.
 
 See the roadmap in `README.md` for the detailed task list and open questions.
 
+## Git workflow
+
+Early development with two people: **commit straight to `main`**, no feature branches or pull
+requests unless asked. Every push to `main` builds the firmware in CI; keep it green.
+
 ## Repository layout
 
 ```

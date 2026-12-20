@@ -1,0 +1,34 @@
+# Factory firmware: what GitHub Actions builds for each release, and what the install page
+# flashes. It is the core config plus the bits only a ready-made firmware needs:
+# Wi-Fi setup over USB, and update checks so Home Assistant can offer new releases.
+
+packages:
+  core: !include c0m4t-ignition.yaml
+
+esphome:
+  project:
+    name: c0m4t.ignition
+    version: dev  # replaced with the release version by the build workflow
+
+# Device Builder users: "Take Control" of a discovered board writes a small file for you with
+# the board's name, Wi-Fi from your secrets (!secret wifi_ssid / wifi_password) and an API key,
+# and pulls the rest from GitHub through c0m4t-ignition.adopt.yaml.
+dashboard_import:
+  package_import_url: github://matwithers/Steam-Ignition/firmware/c0m4t-ignition.adopt.yaml@main
+  import_full_config: false
+
+# Wi-Fi setup from the install page right after flashing, over the same USB cable.
+improv_serial:
+
+# Firmware updates from GitHub, shown in Home Assistant as an update ("Firmware").
+http_request:
+
+ota:
+  - platform: http_request
+
+update:
+  - platform: http_request
+    id: firmware_update
+    name: Firmware
+    source: https://matwithers.github.io/Steam-Ignition/firmware/c0m4t-ignition.manifest.json
+    update_interval: 6h

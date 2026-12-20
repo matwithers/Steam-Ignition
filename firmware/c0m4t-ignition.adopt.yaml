@@ -1,0 +1,19 @@
+# What a board becomes after "Take Control" in the ESPHome Device Builder.
+# The Device Builder writes a small file that includes this one from GitHub and adds the board's
+# name, Wi-Fi from your secrets and an API key. Users don't edit this file.
+# (No Improv or update checks here: the Device Builder handles installs and updates.)
+
+packages:
+  core: !include c0m4t-ignition.yaml
+
+# The Device Builder file sets Wi-Fi and the API key itself, so no provisioning window.
+provisioning: !remove
+
+external_components:
+  - source:
+      type: git
+      url: https://github.com/matwithers/Steam-Ignition
+      ref: main
+      path: firmware/components
+    refresh: 1d
+    components: [controller_wake]

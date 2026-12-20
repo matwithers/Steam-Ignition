@@ -1,0 +1,27 @@
+name: Build
+
+on:
+  pull_request:
+  workflow_dispatch:
+  workflow_run:
+    workflows: ["Release Drafter"]
+    types: [completed]
+
+# The called workflow's draft-release jobs need contents: write; they only run on
+# workflow_run events. Fork pull requests still get a read-only token.
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'workflow_run' && 'release-drafter' || github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build to Draft Release
+    # Builds every *.factory.yaml (firmware/c0m4t-ignition.factory.yaml) and, after a
+    # successful Release Drafter run, uploads the firmware to the current draft release.
+    uses: esphome/workflows/.github/workflows/build-to-draft-release.yml@d15f17137d75eb3dd525f0d06ba531f93687bffc  # 2026.12.3
+    with:
+      combined-name: c0m4t-ignition
+      esphome-version: 2026.12.1

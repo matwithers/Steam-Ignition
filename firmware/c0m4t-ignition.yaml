@@ -1,0 +1,495 @@
+# C0M4T Ignition - ESPHome firmware (phase 1: power, PC state, controller wake, basic light bar)
+#
+# Board: C0M4T Ignition Rev H with an ESP32 DevKit V1 (original ESP32).
+# Docs: ../docs/architecture.md and ../docs/hardware.md
+#
+# This is the core config, shared by every board. It is not built on its own. Users don't edit it:
+# releases are built from c0m4t-ignition.factory.yaml by GitHub Actions and installed from the
+# project's web page; Home Assistant then offers updates. See README.md.
+#  - Each board names itself c0m4t-ignition-XXXXXX (from its MAC), so several boards never clash.
+#  - No Wi-Fi details or keys inside. Wi-Fi is set at install time (Improv) or on the
+#    "C0M4T Ignition Setup" hotspot; HA gives each board its own API key when it is added.
+#  - Everything else is set in Home Assistant on the device page; "Setup Status" says what's missing.
+
+# >>> DEV PHASE (TODO before tagging a release, see README roadmap): this file is set up to be
+# >>> used directly in the ESPHome Device Builder for testing: fixed name, Wi-Fi from your
+# >>> secrets, components from the local folder. Restore the generic setup before release.
+
+substitutions:
+  name: c0m4t-ignition-bca570   # DEV: Mat's test board. Release: c0m4t-ignition + MAC suffix
+  friendly_name: C0M4T Ignition
+  # Pins (board Rev H)
+  power_sw_pin: GPIO25        # opto U2 across MB PWR SW (needs JP1 + JP2 fitted)
+  power_led_pin: GPIO34       # opto U3 on MB PWR LED, low = LED on. Input only, board pull-up.
+  lightbar_pin: GPIO4         # ARGB data through U4 to J3
+  lightbar_leds: "24"
+  # Timing
+  short_press_ms: "250"       # power on / sleep / wake
+  long_press_ms: "6000"       # hardware force off
+  blink_window_ms: "3500"     # LED changes closer together than this = blinking = asleep
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+  name_add_mac_suffix: false    # DEV. Release: true
+  min_version: 2026.12.0
+  project:
+    name: c0m4t.ignition
+    version: dev  # the factory file's version is set by the release build
+  on_boot:
+    - priority: 600
+      then:
+        - lambda: |-
+            id(wake).set_host_address(id(pc_bt_address).state);
+        - script.execute: apply_controllers
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+
+external_components:
+  - source:
+      type: local
+      path: components
+    components: [controller_wake]
+
+logger:
+  level: DEBUG
+
+# Encrypted, but with no key built in: Home Assistant gives each board its own key the first
+# time it connects (when you click Add). The key is kept in flash. Until then the board accepts
+# a first client, so add it in HA soon after it joins Wi-Fi.
+api:
+  encryption: {}
+
+# Only accept that first "here is your key" connection for 30 minutes after power-up.
+# Missed it? Press the DevKit's EN (reset) button to reopen the window.
+provisioning:
+  timeout: 30min
+
+ota:
+  - platform: esphome
+
+wifi:
+  # DEV: from the Device Builder's secrets. Release: no network here (Improv / hotspot).
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  ap:
+    ssid: "C0M4T Ignition Setup"
+
+# Wi-Fi setup page on the "C0M4T Ignition Setup" hotspot.
+captive_portal:
+
+# ---------------------------------------------------------------------------
+# Power button (motherboard PWR SW through opto U2)
+
+switch:
+  - platform: gpio
+    id: power_sw
+    pin: ${power_sw_pin}
+    internal: true
+    restore_mode: ALWAYS_OFF
+
+  # On = PC is on. Turning it on presses power if the PC is off or asleep.
+  # Turning it off presses power once if the PC is on (the OS then shuts down or sleeps,
+  # depending on its power button setting).
+  - platform: template
+    id: pc_switch
+    name: "PC"
+    icon: mdi:desktop-tower
+    lambda: return id(pc_state).state == "On";
+    turn_on_action:
+      - if:
+          condition:
+            lambda: return id(pc_state).state != "On";
+          then:
+            - script.execute: { id: press_power, ms: !lambda "return ${short_press_ms};" }
+    turn_off_action:
+      - if:
+          condition:
+            lambda: return id(pc_state).state == "On";
+          then:
+            - script.execute: { id: press_power, ms: !lambda "return ${short_press_ms};" }
+
+  - platform: template
+    id: wake_enabled
+    name: "Wake on Controller"
+    icon: mdi:controller
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
+    entity_category: config
+    on_turn_on:
+      - if:
+          condition:
+            lambda: return id(pc_state).state == "Off" || id(pc_state).state == "Sleeping";
+          then:
+            - controller_wake.start: wake
+    on_turn_off:
+      - script.stop: arm_wake
+      - controller_wake.stop: wake
+
+button:
+  - platform: template
+    name: "Power Button"
+    icon: mdi:power
+    on_press:
+      - script.execute: { id: press_power, ms: !lambda "return ${short_press_ms};" }
+
+  - platform: template
+    name: "Force Off"
+    icon: mdi:power-plug-off
+    entity_category: config
+    on_press:
+      - script.execute: { id: press_power, ms: !lambda "return ${long_press_ms};" }
+
+  # Easiest way to fill the list: with the PC off, switch the controller on, then press this.
+  - platform: template
+    name: "Allow Last Seen Controller"
+    icon: mdi:controller-classic
+    entity_category: config
+    on_press:
+      - lambda: |-
+          const std::string addr = id(last_seen_address);
+          if (addr.empty()) {
+            ESP_LOGW("setup", "No controller seen yet: switch the PC off, wait, then turn the controller on");
+            return;
+          }
+          if (id(wake).has_controller(addr))
+            return;
+          for (auto *slot : {id(controller_1), id(controller_2), id(controller_3), id(controller_4)}) {
+            if (slot->state.empty()) {
+              slot->make_call().set_value(addr).perform();
+              return;
+            }
+          }
+          ESP_LOGW("setup", "All 4 controller slots are full: clear one first");
+
+  - platform: template
+    name: "Clear Controllers"
+    icon: mdi:playlist-remove
+    entity_category: config
+    on_press:
+      - text.set: { id: controller_1, value: "" }
+      - text.set: { id: controller_2, value: "" }
+      - text.set: { id: controller_3, value: "" }
+      - text.set: { id: controller_4, value: "" }
+
+  - platform: restart
+    name: "Restart"
+    entity_category: diagnostic
+
+script:
+  # The only thing that drives the power switch. mode: single, so presses can't overlap,
+  # and it always releases the switch.
+  - id: press_power
+    mode: single
+    parameters:
+      ms: int
+    then:
+      - logger.log:
+          format: "Pressing power for %d ms"
+          args: [ms]
+      - switch.turn_on: power_sw
+      - delay: !lambda return ms;
+      - switch.turn_off: power_sw
+
+  # Start listening for controllers after the guard time, so a controller that is still on
+  # (or still reconnecting) when the PC goes off does not turn it straight back on.
+  - id: arm_wake
+    mode: restart
+    then:
+      - delay: !lambda return (uint32_t) (id(wake_guard).state * 1000);
+      - if:
+          condition:
+            and:
+              - switch.is_on: wake_enabled
+              - lambda: return id(pc_state).state == "Off" || id(pc_state).state == "Sleeping";
+          then:
+            - controller_wake.start: wake
+
+  # Collect Controller 1-4 into the allowed list, then show it as the board understood it,
+  # so typos are obvious in HA.
+  - id: apply_controllers
+    then:
+      - lambda: |-
+          std::string list = id(controller_1).state + "," + id(controller_2).state + "," +
+                             id(controller_3).state + "," + id(controller_4).state;
+          id(wake).set_controllers(list);
+      - text_sensor.template.publish:
+          id: allowed_controllers
+          state: !lambda |-
+            std::string list = id(wake).controllers_string();
+            if (list.empty()) list = "Any controller paired with the PC";
+            size_t bad = id(wake).invalid_controllers();
+            if (bad > 0) list += " (" + to_string(bad) + " not understood: use AA:BB:CC:DD:EE:FF)";
+            return list;
+
+  # After a controller wake, check the PC came on. If not, listen again.
+  - id: check_wake
+    mode: restart
+    then:
+      - delay: 60s
+      - if:
+          condition:
+            lambda: return id(pc_state).state != "On";
+          then:
+            - logger.log: "PC did not come on after a controller wake, listening again"
+            - script.execute: arm_wake
+
+# ---------------------------------------------------------------------------
+# PC state (motherboard PWR LED through opto U3)
+
+globals:
+  - id: led_last_edge_ms
+    type: uint32_t
+    initial_value: "0"
+  - id: led_prev_edge_ms
+    type: uint32_t
+    initial_value: "0"
+  - id: last_seen_address
+    type: std::string
+
+binary_sensor:
+  - platform: gpio
+    id: power_led
+    name: "Power LED"
+    entity_category: diagnostic
+    pin:
+      number: ${power_led_pin}
+      mode: INPUT
+      inverted: true
+    # Polled, not interrupt driven, so a dimmed (PWM) sleep LED can't flood the CPU.
+    use_interrupt: false
+    filters:
+      - delayed_on_off: 30ms
+    on_state:
+      - lambda: |-
+          id(led_prev_edge_ms) = id(led_last_edge_ms);
+          id(led_last_edge_ms) = millis();
+
+  - platform: template
+    name: "PC Power"
+    device_class: power
+    lambda: return id(pc_state).state == "On";
+
+interval:
+  - interval: 250ms
+    then:
+      - lambda: |-
+          if (!id(power_led).has_state())
+            return;
+          const uint32_t now = millis();
+          const uint32_t window = ${blink_window_ms};
+          const bool led = id(power_led).state;
+          const bool blinking = id(led_prev_edge_ms) != 0 && (now - id(led_prev_edge_ms)) < window;
+          std::string s;
+          if (blinking) {
+            s = "Sleeping";
+          } else if (led) {
+            s = "On";
+          } else if (id(led_last_edge_ms) != 0 && (now - id(led_last_edge_ms)) < window) {
+            return;  // just went dark: wait to see whether it starts blinking
+          } else {
+            // Steady off. On boards whose LED is off in sleep, sleep also lands here.
+            s = "Off";
+          }
+          if (!id(pc_state).has_state() || id(pc_state).state != s)
+            id(pc_state).publish_state(s);
+
+text_sensor:
+  - platform: template
+    id: pc_state
+    name: "PC State"
+    icon: mdi:desktop-classic
+    update_interval: never
+    on_value:
+      - logger.log:
+          format: "PC is %s"
+          args: [x.c_str()]
+      - if:
+          condition:
+            lambda: return x == "On";
+          then:
+            # Give the PC its Bluetooth address back straight away.
+            - script.stop: arm_wake
+            - script.stop: check_wake
+            - controller_wake.stop: wake
+          else:
+            - script.execute: arm_wake
+
+  - platform: template
+    id: last_wake
+    name: "Last Wake Controller"
+    icon: mdi:controller
+    entity_category: diagnostic
+    update_interval: never
+
+  - platform: template
+    id: allowed_controllers
+    name: "Allowed Controllers"
+    icon: mdi:format-list-bulleted
+    entity_category: diagnostic
+    update_interval: never
+
+  - platform: template
+    id: last_seen
+    name: "Last Bluetooth Device Seen"
+    icon: mdi:bluetooth-audio
+    entity_category: diagnostic
+    update_interval: never
+
+  - platform: template
+    id: setup_status
+    name: "Setup Status"
+    icon: mdi:clipboard-check-outline
+    update_interval: 5s
+    lambda: |-
+      if (id(pc_bt_address).state.empty())
+        return {"Needs PC Bluetooth address"};
+      if (!id(wake_enabled).state)
+        return {"Ready (controller wake off)"};
+      return {"Ready"};
+
+  - platform: template
+    name: "Controller Wake Status"
+    entity_category: diagnostic
+    update_interval: 2s
+    lambda: |-
+      if (id(wake).is_spoofing()) return {"Listening as PC"};
+      if (id(wake).is_running()) return {"Listening (BLE only)"};
+      return {"Idle"};
+
+# ---------------------------------------------------------------------------
+# Controller wake
+
+controller_wake:
+  id: wake
+  classic: true
+  ble: true
+  cooldown: 20s
+  on_device_seen:
+    - lambda: id(last_seen_address) = address;
+    - text_sensor.template.publish:
+        id: last_seen
+        state: !lambda return address + " (" + kind + ")";
+  on_controller_detected:
+    - if:
+        condition:
+          lambda: return id(pc_state).state != "On";
+        then:
+          - text_sensor.template.publish:
+              id: last_wake
+              state: !lambda return address + " (" + kind + ")";
+          - script.execute: { id: press_power, ms: !lambda "return ${short_press_ms};" }
+          - controller_wake.stop: wake
+          - script.execute: check_wake
+
+text:
+  - platform: template
+    id: pc_bt_address
+    name: "PC Bluetooth Address"
+    icon: mdi:bluetooth
+    entity_category: config
+    mode: text
+    optimistic: true
+    restore_value: true
+    initial_value: ""
+    max_length: 17
+    on_value:
+      - lambda: id(wake).set_host_address(x);
+
+  - platform: template
+    id: controller_1
+    name: "Controller 1"
+    icon: mdi:controller
+    entity_category: config
+    mode: text
+    optimistic: true
+    restore_value: true
+    initial_value: ""
+    max_length: 17
+    on_value:
+      - script.execute: apply_controllers
+
+  - platform: template
+    id: controller_2
+    name: "Controller 2"
+    icon: mdi:controller
+    entity_category: config
+    mode: text
+    optimistic: true
+    restore_value: true
+    initial_value: ""
+    max_length: 17
+    on_value:
+      - script.execute: apply_controllers
+
+  - platform: template
+    id: controller_3
+    name: "Controller 3"
+    icon: mdi:controller
+    entity_category: config
+    mode: text
+    optimistic: true
+    restore_value: true
+    initial_value: ""
+    max_length: 17
+    on_value:
+      - script.execute: apply_controllers
+
+  - platform: template
+    id: controller_4
+    name: "Controller 4"
+    icon: mdi:controller
+    entity_category: config
+    mode: text
+    optimistic: true
+    restore_value: true
+    initial_value: ""
+    max_length: 17
+    on_value:
+      - script.execute: apply_controllers
+
+number:
+  - platform: template
+    id: wake_guard
+    name: "Wake Guard Time"
+    icon: mdi:timer-sand
+    entity_category: config
+    unit_of_measurement: s
+    min_value: 0
+    max_value: 600
+    step: 5
+    initial_value: 60
+    optimistic: true
+    restore_value: true
+    mode: box
+
+# ---------------------------------------------------------------------------
+# Light bar (basic for now; SteamOS control comes in phase 2).
+# Powered from SATA, so it is dark whenever the PC is off.
+
+light:
+  - platform: esp32_rmt_led_strip
+    id: lightbar
+    name: "Light Bar"
+    pin: ${lightbar_pin}
+    num_leds: ${lightbar_leds}
+    chipset: WS2812
+    channel_colors: GRB
+    restore_mode: RESTORE_DEFAULT_OFF
+    default_transition_length: 0.5s
+    effects:
+      - pulse:
+          name: "Breathe"
+          transition_length: 1.5s
+          update_interval: 1.5s
+      - addressable_rainbow:
+          name: "Rainbow"
+      - addressable_scan:
+          name: "Scan"
+      - addressable_color_wipe:
+          name: "Color Wipe"
+      - addressable_twinkle:
+          name: "Twinkle"

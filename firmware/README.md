@@ -1,0 +1,147 @@
+# Firmware (ESPHome)
+
+ESPHome configuration and external components for the C0M4T Ignition board (ESP32 DevKit V1).
+Needs **ESPHome 2026.12 or newer**.
+
+| File | What |
+|---|---|
+| `c0m4t-ignition.yaml` | The firmware's core config |
+| `c0m4t-ignition.factory.yaml` | What releases are built from (core + Wi-Fi setup + updates) |
+| `c0m4t-ignition.adopt.yaml` | What the Device Builder uses after "Take Control" |
+| `components/controller_wake/` | External component: wakes the PC when a paired controller is switched on |
+| `reference/steam-machine-control.yaml` | First prototype config, kept unchanged for reference |
+
+## What you get in Home Assistant
+
+| Entity | Type | What |
+|---|---|---|
+| PC State | text sensor | On / Sleeping / Off |
+| PC Power | binary sensor | On or not |
+| PC | switch | Turn on: presses power if the PC is off or asleep. Turn off: presses power once if it is on (the OS decides shut down or sleep). |
+| Power Button | button | Short press (250 ms) |
+| Light Bar | light | The ARGB bar, with effects. Only lights while the PC is on (it runs from SATA power). |
+| Firmware | update | New releases, one click to install |
+| Setup Status | text sensor | What still needs setting up, or Ready |
+| Wake on Controller | switch (config) | Turn controller wake on or off |
+| PC Bluetooth Address | text (config) | The PC's Bluetooth address, which the board takes on while the PC is off or asleep |
+| Controller 1 to 4 | text (config) | Up to 4 controllers allowed to wake the PC, one address per box. All empty = any controller paired with the PC |
+| Allow Last Seen Controller | button (config) | Puts the last controller that called the PC into the first empty slot |
+| Clear Controllers | button (config) | Empties all 4 slots |
+| Wake Guard Time | number (config) | Seconds to ignore controllers after the PC turns off (default 60) |
+| Force Off | button (config) | 6 second press, hardware force off |
+| Allowed Controllers | diagnostic | The list as the board understood it, and a warning if an address was mistyped |
+| Power LED, Last Wake Controller, Last Bluetooth Device Seen, Controller Wake Status | diagnostic | For troubleshooting |
+
+## Install (no YAML, no Device Builder)
+
+1. **Install the firmware from the web page** (Chrome or Edge):
+   <https://matwithers.github.io/Steam-Ignition/>. Plug the DevKit's USB into the computer, press
+   **Install**, then **Configure Wi-Fi** and pick your network.
+   (Skipped Wi-Fi? Join the **C0M4T Ignition Setup** hotspot from a phone within 30 minutes of
+   the board powering up and enter it there.)
+2. **Add it in Home Assistant.** It appears by itself under **Settings > Devices & services >
+   Discovered** as **C0M4T Ignition XXXXXX**. Click **Add**, give it a name (for example
+   "Lounge Steam Machine") and pick its area. HA also gives the board its own encryption key here.
+3. **Finish on the device page.** **Setup Status** says what's missing. Fill in
+   **PC Bluetooth Address** (see below) and it changes to **Ready**.
+
+Every board runs the same firmware and names itself `c0m4t-ignition-XXXXXX` from its MAC, so
+you can have as many as you like in one house.
+
+### Using the ESPHome Device Builder instead (optional)
+If you'd rather manage the board in the Device Builder, the usual way with Wi-Fi from your
+secrets file, once it's on your network:
+1. Open the ESPHome Device Builder. The board shows as **Discovered**. Click **Take Control**.
+2. The Device Builder writes a short file for it: the board's name, `wifi: ssid: !secret wifi_ssid`
+   / `password: !secret wifi_password`, a new API key, and a link to this project on GitHub.
+   You don't need to copy any files.
+3. Install it once (over Wi-Fi). After that, the board is updated from the Device Builder, and
+   Home Assistant may ask for the new API key, which is in that file.
+
+### Updates
+Each board checks GitHub every 6 hours. When there's a new release, Home Assistant shows a
+**Firmware** update for the device (and in **Settings > Updates**). Click **Install**.
+
+### Encryption key (automatic)
+The firmware has API encryption on but no key built in. When you click **Add**, Home Assistant
+generates a key for that board and sends it over; the board saves it and only accepts encrypted
+connections from then on. To protect unclaimed boards, a new board only accepts that first
+connection for **30 minutes after power-up** (the setup hotspot closes then too). Missed it?
+Press the DevKit's **EN** button to restart the board.
+
+### Limits
+- Home Assistant's add dialog only asks for a name and area. The Bluetooth addresses live on the
+  device page, with **Setup Status** as the reminder. In phase 2 the SteamOS service sends the
+  PC's Bluetooth address to the board over USB, so that step goes away.
+
+## For developers
+
+| File | What |
+|---|---|
+| `c0m4t-ignition.yaml` | Core config (everything the board does) |
+| `c0m4t-ignition.factory.yaml` | Core + local components + Improv Wi-Fi setup + update checks. Releases are built from this. |
+| `c0m4t-ignition.adopt.yaml` | Core + components from GitHub. What "Take Control" in the Device Builder pulls in. |
+| `components/` | External components |
+
+Build locally: `pip install "esphome>=2026.12"`, then `esphome run c0m4t-ignition.factory.yaml`.
+
+Releases are built by GitHub Actions; see [../RELEASING.md](../RELEASING.md).
+
+## Setting up controller wake
+
+1. **Pair the controller with the PC** as normal, and check it reconnects to the PC by itself.
+2. **Find the PC's Bluetooth address.** On SteamOS/Linux, in Desktop Mode open Konsole and run
+   `bluetoothctl list`. On Windows: Device Manager, Bluetooth adapter, Properties, Advanced
+   (shown without colons).
+3. In Home Assistant, set **PC Bluetooth Address** to it, for example `12:34:56:78:9A:BC`.
+4. Optional: limit which controllers can wake the PC (up to 4). The easy way, per controller:
+   switch the PC off, wait for the guard time, switch the controller on, then press
+   **Allow Last Seen Controller**. Or type addresses into **Controller 1** to **4**
+   (`bluetoothctl devices` on the PC lists them). Any of `12:34:56:AB:CD:EF`, `12-34-56-ab-cd-ef`
+   or `123456ABCDEF` works. **Allowed Controllers** shows what the board understood.
+   Leave all four empty to let any controller paired with the PC wake it.
+5. In the BIOS, make sure the USB header stays powered when the PC is off (**ErP: Disabled**),
+   or the board loses power and can't wake anything.
+
+### How it behaves
+- While the PC is **On**, the board's Bluetooth is off, so the PC's own Bluetooth works normally.
+- When the PC turns **Off** or goes to **Sleep**, the board waits for the guard time, then starts
+  listening with the PC's Bluetooth address.
+- **Classic Bluetooth controllers** (DualSense, DualShock 4, Switch Pro, most 8BitDo) call the
+  PC's address when switched on. The board sees the call, turns it down, and presses power.
+- **BLE controllers** (Xbox Series X|S) advertise when switched on. These are matched by
+  address, so for them **the controller's address must be in one of the Controller slots**.
+- After a wake the board stops listening and gives the address back. If the PC hasn't come on
+  after 60 seconds it listens again.
+- The controller may give up before the PC has booted. If it doesn't connect, press its home
+  button again once the PC is up.
+
+### Known limits (needs testing on the real board)
+- Telling **Sleeping** from **Off** needs a motherboard whose power LED blinks or dims in sleep.
+  If yours turns the LED off in sleep, sleep shows as Off. Wake still works either way.
+- The Bluetooth address change has been compile-checked, not yet tested on hardware.
+
+## How `controller_wake` works
+
+It talks to the ESP32's Bluetooth controller directly over HCI (VHCI), with no Bluedroid or
+NimBLE host stack, which keeps RAM free for Wi-Fi and the API. When started it sets the
+Bluetooth MAC to the PC's address (`esp_iface_mac_addr_set(..., ESP_MAC_BT)`, read by the
+controller when it initialises), enables page scan for Classic connection requests and passive
+LE scanning, and reports matches through `on_controller_detected(address, kind)`.
+
+```yaml
+controller_wake:
+  id: wake
+  classic: true          # Classic BT (original ESP32 only)
+  ble: true              # BLE scan
+  cooldown: 20s          # minimum time between two detections
+  min_rssi: -100         # ignore weaker BLE adverts
+  on_controller_detected:   # address, kind ("classic", "ble", "ble-directed")
+    - logger.log: "wake!"
+  on_device_seen:           # every Classic call / directed advert, allowed or not
+    - logger.log: "seen"
+```
+Actions: `controller_wake.start: wake`, `controller_wake.stop: wake`.
+Lambda: `id(wake).set_host_address("AA:BB:..")`, `id(wake).set_controllers("AA:..,BB:..")`,
+`id(wake).is_running()`, `id(wake).is_spoofing()`.
+It can't be used together with `esp32_ble`, `esp32_ble_tracker` or `bluetooth_proxy`.

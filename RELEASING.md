@@ -10,7 +10,7 @@ official ESPHome project template.
 ## One-time setup
 
 1. **Make the repository public.** The install page, the update manifest and the
-   `external_components` / `dashboard_import` links all fetch from GitHub without a login.
+   update checks fetch from GitHub without a login.
    (GitHub Pages on a private repository also needs a paid plan, and boards still couldn't
    read it.)
 2. **Settings > Pages > Build and deployment > Source: GitHub Actions.**
@@ -19,8 +19,7 @@ official ESPHome project template.
 The pages end up at `https://matwithers.github.io/Steam-Ignition/`, and the manifest boards read is
 `https://matwithers.github.io/Steam-Ignition/firmware/c0m4t-ignition.manifest.json`.
 If the repository or owner name changes, update `update.source` in
-`firmware/c0m4t-ignition.factory.yaml`, `dashboard_import` there, `external_components` in
-`firmware/c0m4t-ignition.yaml`, and the links in the READMEs.
+`firmware/c0m4t-ignition.factory.yaml` and the links in the READMEs.
 
 ## Each release
 

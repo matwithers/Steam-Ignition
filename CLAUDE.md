@@ -103,8 +103,6 @@ esphome run c0m4t-ignition.factory.yaml        # flash over USB or OTA
 ```
 
 Always run at least `esphome config` after editing YAML, and `esphome compile` after touching C++.
-`c0m4t-ignition.yaml` fetches `components/` from GitHub `main`; to build unpushed component
-changes, temporarily switch it to `source: {type: local, path: components}` (don't commit that).
 
 ## Linux conventions (phase 2)
 

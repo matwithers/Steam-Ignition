@@ -13,12 +13,6 @@ esphome:
 # Wi-Fi setup from the install page right after flashing, over the same USB cable.
 improv_serial:
 
-# Lets the ESPHome Device Builder "Take control" of a discovered board, for anyone who wants
-# to customise it. Normal users never need this.
-dashboard_import:
-  package_import_url: github://matwithers/Steam-Ignition/firmware/c0m4t-ignition.yaml@main
-  import_full_config: false
-
 # Firmware updates from GitHub, shown in Home Assistant as an update ("Firmware").
 http_request:
 

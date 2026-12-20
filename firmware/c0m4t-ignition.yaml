@@ -44,15 +44,10 @@ esp32:
   framework:
     type: esp-idf
 
-# Fetched from GitHub so the config also works when adopted into the ESPHome Device Builder.
-# For local development against unpushed changes, swap in:  source: {type: local, path: components}
 external_components:
   - source:
-      type: git
-      url: https://github.com/matwithers/Steam-Ignition
-      ref: main
-      path: firmware/components
-    refresh: 1d
+      type: local
+      path: components
     components: [controller_wake]
 
 logger:

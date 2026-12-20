@@ -69,11 +69,9 @@ Press the DevKit's **EN** button to restart the board.
 |---|---|
 | `c0m4t-ignition.yaml` | Core config (everything the board does) |
 | `c0m4t-ignition.factory.yaml` | Core + Improv Wi-Fi setup + update checks. This is what releases are built from. |
-| `components/` | External components. The core config fetches them from GitHub (`main`). |
+| `components/` | External components, used from the local folder |
 
 Build locally: `pip install "esphome>=2026.12"`, then `esphome run c0m4t-ignition.factory.yaml`.
-To test unpushed component changes, temporarily change `external_components` in
-`c0m4t-ignition.yaml` to `source: {type: local, path: components}`.
 
 Releases are built by GitHub Actions; see [../RELEASING.md](../RELEASING.md).
 

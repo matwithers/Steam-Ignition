@@ -10,12 +10,6 @@ esphome:
     name: c0m4t.ignition
     version: dev  # replaced with the release version by the build workflow
 
-external_components:
-  - source:
-      type: local
-      path: components
-    components: [controller_wake]
-
 # Device Builder users: "Take Control" of a discovered board writes a small file for you with
 # the board's name, Wi-Fi from your secrets (!secret wifi_ssid / wifi_password) and an API key,
 # and pulls the rest from GitHub through c0m4t-ignition.adopt.yaml.

@@ -11,8 +11,12 @@
 #    "C0M4T Ignition Setup" hotspot; HA gives each board its own API key when it is added.
 #  - Everything else is set in Home Assistant on the device page; "Setup Status" says what's missing.
 
+# >>> DEV PHASE (TODO before tagging a release, see README roadmap): this file is set up to be
+# >>> used directly in the ESPHome Device Builder for testing: fixed name, Wi-Fi from your
+# >>> secrets, components from the local folder. Restore the generic setup before release.
+
 substitutions:
-  name: c0m4t-ignition
+  name: c0m4t-ignition-bca570   # DEV: Mat's test board. Release: c0m4t-ignition + MAC suffix
   friendly_name: C0M4T Ignition
   # Pins (board Rev H)
   power_sw_pin: GPIO25        # opto U2 across MB PWR SW (needs JP1 + JP2 fitted)
@@ -27,7 +31,7 @@ substitutions:
 esphome:
   name: ${name}
   friendly_name: ${friendly_name}
-  name_add_mac_suffix: true
+  name_add_mac_suffix: false    # DEV. Release: true
   min_version: 2026.12.0
   project:
     name: c0m4t.ignition
@@ -44,9 +48,11 @@ esp32:
   framework:
     type: esp-idf
 
-# external_components is set by the file that includes this one:
-#   c0m4t-ignition.factory.yaml (releases, local folder) or
-#   c0m4t-ignition.adopt.yaml   (Device Builder "Take Control", fetched from GitHub).
+external_components:
+  - source:
+      type: local
+      path: components
+    components: [controller_wake]
 
 logger:
   level: DEBUG
@@ -66,7 +72,9 @@ ota:
   - platform: esphome
 
 wifi:
-  # No network here on purpose: set at flash time over USB (Improv), or on the hotspot.
+  # DEV: from the Device Builder's secrets. Release: no network here (Improv / hotspot).
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
   ap:
     ssid: "C0M4T Ignition Setup"
 

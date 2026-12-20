@@ -73,6 +73,11 @@ Full detail is in `docs/hardware.md`. The ones that bite:
 
 ## Firmware conventions (ESPHome)
 
+> **Dev phase (temporary):** `c0m4t-ignition.yaml` is currently set up for direct testing in the
+> Device Builder (fixed name `c0m4t-ignition-bca570`, `!secret` Wi-Fi, local components, a dummy
+> `firmware/secrets.yaml` so CI builds). The generic rules below describe the release setup; the
+> roadmap in `README.md` lists what to undo before tagging a release.
+
 - Framework: **ESP-IDF** (`esp32.framework.type: esp-idf`). Not Arduino.
 - Keep every GPIO, timing and MAC address in `substitutions:` at the top of the YAML.
 - `firmware/c0m4t-ignition.yaml` is **one generic firmware for every board**: `name_add_mac_suffix`,

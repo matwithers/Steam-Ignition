@@ -395,12 +395,45 @@ class Board:
         self.fd = None
 
 
+def raw_snapshot(root):
+    """Every file under the valve-leds folders, with its modification time."""
+    out = {}
+    for name in sorted(os.listdir(root)):
+        if not name.startswith("valve-leds"):
+            continue
+        d = os.path.join(root, name)
+        for fname in sorted(os.listdir(d)):
+            p = os.path.join(d, fname)
+            try:
+                out[p] = os.stat(p).st_mtime_ns
+            except OSError:
+                pass
+    return out
+
+
+def raw_report(root, before):
+    """Print new or rewritten files byte for byte (for working out what Steam writes)."""
+    now = raw_snapshot(root)
+    for p, t in now.items():
+        if before.get(p) != t:
+            try:
+                with open(p, "rb") as f:
+                    data = f.read(200)
+            except OSError as e:
+                data = repr(e).encode()
+            tag = "NEW " if p not in before else ""
+            log(time.strftime("%H:%M:%S"), tag + os.path.relpath(p, root), repr(data))
+    return now
+
+
 # ---------------------------------------------------------------------------------------------
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--watch", action="store_true",
                     help="only set up the light bar files and print what Steam writes")
+    ap.add_argument("--raw", action="store_true",
+                    help="with --watch: print exactly what Steam writes into each file")
     ap.add_argument("--undo", action="store_true", help="remove the stand-in light bar")
     ap.add_argument("--keep", action="store_true",
                     help="leave the stand-in light bar in place on exit")
@@ -429,11 +462,14 @@ def main():
     last_line, last_send = None, 0.0
     if args.watch:
         log("Watching. Open Steam > Settings and change the light bar; Ctrl+C to stop.")
+    raw_seen = raw_snapshot(root) if args.raw else None
     try:
         while not stop:
             changed = state.refresh()
             if args.watch:
-                if changed:
+                if raw_seen is not None:
+                    raw_seen = raw_report(root, raw_seen)
+                elif changed:
                     log(time.strftime("%H:%M:%S"), state.describe())
                 time.sleep(POLL_S)
                 continue

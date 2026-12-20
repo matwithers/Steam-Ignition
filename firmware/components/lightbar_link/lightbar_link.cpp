@@ -55,6 +55,7 @@ void LightbarLink::loop() {
   uint8_t c;
   while (this->available() && this->read_byte(&c)) {
     this->rx_bytes_++;
+    this->last_rx_ms_ = now;
     if (c == '\n' || c == '\r') {
       if (!this->line_overflow_ && this->line_len_ > 0) {
         this->line_[this->line_len_] = 0;
@@ -67,6 +68,18 @@ void LightbarLink::loop() {
     } else {
       this->line_overflow_ = true;
     }
+  }
+
+  // The PC sends at least every 2 s while the bridge runs. If nothing has arrived for 10 s
+  // (for example after the PC's USB went to sleep and came back), restart our side of the
+  // serial port, in case the receiver got stuck. Harmless while the PC is off.
+  if (now - this->last_rx_ms_ > 10000 && now - this->last_reinit_ms_ > 10000) {
+    this->last_reinit_ms_ = now;
+    this->reinits_++;
+    ESP_LOGD(TAG, "Nothing from the PC for 10 s; restarting the serial port");
+    this->parent_->load_settings(false);
+    this->line_len_ = 0;
+    this->line_overflow_ = false;
   }
 
   // Let the PC find us among other USB-serial devices.
@@ -157,9 +170,10 @@ void LightbarLink::handle_line_() {
 }
 
 std::string LightbarLink::link_stats() const {
-  char buf[64];
-  snprintf(buf, sizeof(buf), "rx %" PRIu32 " B, %" PRIu32 " ok, %" PRIu32 " bad", this->rx_bytes_,
-           this->lines_ok_, this->lines_bad_);
+  char buf[96];
+  snprintf(buf, sizeof(buf), "rx %" PRIu32 " B, %" PRIu32 " ok, %" PRIu32 " bad, last %" PRIu32 " s ago, %" PRIu32
+           " restarts",
+           this->rx_bytes_, this->lines_ok_, this->lines_bad_, (millis() - this->last_rx_ms_) / 1000, this->reinits_);
   return buf;
 }
 

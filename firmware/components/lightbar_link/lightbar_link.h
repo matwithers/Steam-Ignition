@@ -66,6 +66,9 @@ class LightbarLink : public Component, public uart::UARTDevice {
   uint32_t last_hello_ms_{0};
 
   uint32_t rx_bytes_{0};
+  uint32_t last_rx_ms_{0};
+  uint32_t last_reinit_ms_{0};
+  uint32_t reinits_{0};
   uint32_t lines_ok_{0};
   uint32_t lines_bad_{0};
 

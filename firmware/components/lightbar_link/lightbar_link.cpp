@@ -85,8 +85,9 @@ void LightbarLink::loop() {
   // Let the PC find us among other USB-serial devices.
   if (now - this->last_hello_ms_ >= HELLO_INTERVAL_MS) {
     this->last_hello_ms_ = now;
-    char hello[40];
-    snprintf(hello, sizeof(hello), "C0M4T Ignition leds=%d\n", this->num_leds_);
+    char hello[64];
+    // ok= tells the PC how many of its messages arrived, so it can notice when they stop.
+    snprintf(hello, sizeof(hello), "C0M4T Ignition leds=%d ok=%" PRIu32 "\n", this->num_leds_, this->lines_ok_);
     this->write_str(hello);
   }
 

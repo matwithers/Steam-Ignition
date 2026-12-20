@@ -55,6 +55,7 @@ USB_IDS = {("10c4", "ea60"), ("1a86", "7523"), ("1a86", "55d4")}
 BAUD = termios.B115200
 HELLO = b"C0M4T Ignition"                # the board sends "C0M4T Ignition leds=24" every 2 s
 HELLO_WAIT_S = 3.0
+DEAF_S = 8.0                             # board's ok= count stuck this long: reopen the port
 
 EFFECTS = ["off", "manual", "normal", "rainbow", "breath", "patrol", "factory", "demo"]
 
@@ -281,6 +282,11 @@ def open_port(path):
         cflag |= termios.CS8 | termios.CREAD | termios.CLOCAL
         cc[termios.VMIN] = 0
         cc[termios.VTIME] = 0
+        # Set another speed first: after a USB reset (PC sleep/wake) the USB-serial chip can be
+        # back at its default speed while Linux still thinks it is at 115200, and setting the
+        # same speed again would not be passed on to the chip.
+        termios.tcsetattr(fd, termios.TCSANOW,
+                          [iflag, oflag, cflag, lflag, termios.B9600, termios.B9600, cc])
         termios.tcsetattr(fd, termios.TCSANOW, [iflag, oflag, cflag, lflag, BAUD, BAUD, cc])
         try:
             fcntl.ioctl(fd, termios.TIOCEXCL)  # keep other programs from opening the port
@@ -339,6 +345,9 @@ class Board:
         self.port = None
         self.leds = DEFAULT_TARGET_LEDS
         self.next_scan = 0.0
+        self.rxbuf = b""
+        self.ok_count = None          # the board's count of messages it understood
+        self.ok_changed = 0.0
 
     def connected(self):
         return self.fd is not None
@@ -358,17 +367,35 @@ class Board:
                 os.close(fd)
                 continue
             self.fd, self.port, self.leds = fd, port, leds
+            self.rxbuf, self.ok_count, self.ok_changed = b"", None, time.monotonic()
             log(f"Found C0M4T Ignition on {port} ({leds} LEDs)")
             return True
         return False
 
     def drain(self):
-        """Throw away what the board sends (its hello lines), so buffers never fill."""
+        """Read the board's hello lines. Newer firmware reports ok=<n>, the number of our
+        messages it understood; if that stops going up, the board can't hear us."""
         try:
-            while os.read(self.fd, 1024):
-                pass
+            while True:
+                chunk = os.read(self.fd, 1024)
+                if not chunk:
+                    break
+                self.rxbuf = (self.rxbuf + chunk)[-1024:]
         except (BlockingIOError, OSError):
             pass
+        while b"\n" in self.rxbuf:
+            line, self.rxbuf = self.rxbuf.split(b"\n", 1)
+            if HELLO not in line:
+                continue
+            for word in line.split():
+                if word.startswith(b"ok="):
+                    count = _num(word[3:].decode(errors="ignore"), -1)
+                    if count != self.ok_count:
+                        self.ok_count, self.ok_changed = count, time.monotonic()
+
+    def deaf(self):
+        """True if the board says it has stopped understanding us."""
+        return self.ok_count is not None and time.monotonic() - self.ok_changed > DEAF_S
 
     def send(self, frame):
         try:
@@ -482,6 +509,11 @@ def main():
                 continue
             now = time.monotonic()
             line = state_line(state)
+            if board.deaf():
+                log(f"The board on {board.port} isn't receiving our messages; reopening the port")
+                board.close()
+                last_line = None
+                continue
             if line != last_line or now - last_send >= KEEPALIVE_S:
                 if line != last_line:
                     log(time.strftime("%H:%M:%S"), state.describe())

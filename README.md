@@ -19,7 +19,7 @@ Home Assistant as an ESPHome device.
 | Wake on controller | While the PC is off or asleep the ESP32 takes the PC's Bluetooth address, so a paired controller that tries to reconnect reaches the ESP32 instead, which then presses power. Classic BT and BLE (Xbox). | Working on hardware with two 8BitDo Ultimate 2C (Classic BT). BLE (Xbox) not yet tested |
 | Configure from Home Assistant | ESPHome entities for controller addresses, wake on/off, guard time | Written |
 | ARGB light bar | ESPHome addressable light on the ARGB header | Basic light with effects |
-| SteamOS controls the light bar like a real Steam Machine | A user-space service gives Steam the same `valve-leds` light bar files it drives on a real Steam Machine (no kernel module) and forwards Steam's settings to the board over USB. The board draws the effects and remembers them | Phase 2 prototype: Steam drives the stand-in files on a real PC; board side not yet tested |
+| SteamOS controls the light bar like a real Steam Machine | A user-space service gives Steam the same `valve-leds` light bar files it drives on a real Steam Machine (no kernel module) and forwards Steam's settings to the board over USB. The board draws the effects and remembers them | Working on a real PC: Steam's colours and effects reach the bar. Power-on memory not yet tested |
 
 ## How it fits together
 
@@ -87,7 +87,8 @@ Step by step: [firmware/README.md](firmware/README.md). Making a release: [RELEA
 - [x] Firmware: `lightbar_link` draws Steam's effects, remembers the last ones for the next power-on; **Light Bar Control** picks SteamOS or HA
 - [x] Installer that needs no `steamos-readonly disable` and survives SteamOS updates
 - [x] Tested on the PC: Steam (Big Picture) writes colour changes to the stand-in files (`--watch`), with no kernel module loaded
-- [ ] Test the whole chain on the PC: service + board + bar, and the bar remembering its state at power-on
+- [x] Whole chain tested on the PC: Steam's colours and effects show on the bar through the service and board
+- [ ] Test the bar remembering its state at power-on
 - [ ] Optional: the PC tells the board its Bluetooth address and paired controllers over the same link
 - [ ] Idea (Mat): HA setting for the bar's look at power-on, before Steam takes over: **restore previous** or **defined**, with colour, brightness and solid or breathing
 - [ ] Idea (Mat): more effects for when SteamOS control is off (**Light Bar Control: Home Assistant** already keeps the bar on whatever HA set)

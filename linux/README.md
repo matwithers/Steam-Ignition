@@ -3,9 +3,8 @@
 Lets SteamOS drive the C0M4T Ignition LED bar as if it were the light bar on Valve's Steam
 Machine. **No kernel module, no OpenRGB, nothing to rebuild after a SteamOS update.**
 
-> **Status: prototype.** Tested on a real PC: with no kernel module loaded, Steam (Big Picture)
-> writes its light bar colour changes to the stand-in files and `--watch` prints them. The board
-> side (service + firmware + bar) is not tested yet.
+> **Status: working on a real PC.** With no kernel module loaded, Steam (Big Picture) drives the
+> stand-in files, and its colours and effects show on the bar through the service and the board.
 
 ## Files
 

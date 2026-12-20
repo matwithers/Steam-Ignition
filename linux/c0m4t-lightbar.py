@@ -48,7 +48,7 @@ SRC_LEDS = 17                            # Steam's light bar has 17 RGB LEDs
 LED_NAME = "valve-leds[{}]"
 POLL_S = 0.03                            # how often to check Steam's files (about 33 per second)
 KEEPALIVE_S = 2.0                        # resend the settings this often even if unchanged
-DEFAULT_TARGET_LEDS = 24                 # only for the log; the board knows its own LED count
+DEFAULT_TARGET_LEDS = 28                 # only for the log; the board knows its own LED count
 
 # USB-serial chips used on ESP32 DevKit V1 boards: CP2102 and CH340/CH341.
 USB_IDS = {("10c4", "ea60"), ("1a86", "7523"), ("1a86", "55d4")}

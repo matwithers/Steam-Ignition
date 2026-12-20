@@ -73,5 +73,3 @@ button output is off by default).
 - ~~Does Steam show the light bar settings with the stand-in files?~~ Yes (Big Picture, Dec 2026).
 - Does Steam replace each file's contents when writing (normal), rather than writing into it?
 - Does opening the port restart the board? (Watch Home Assistant's uptime when the service starts.)
-- Light bar LED count: the board says how many LEDs it drives (`lightbar_leds` in the firmware,
-  24 now); your old JGINYUE script used 28.

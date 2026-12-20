@@ -22,7 +22,7 @@ substitutions:
   power_sw_pin: GPIO25        # opto U2 across MB PWR SW (needs JP1 + JP2 fitted)
   power_led_pin: GPIO34       # opto U3 on MB PWR LED, low = LED on. Input only, board pull-up.
   lightbar_pin: GPIO4         # ARGB data through U4 to J3
-  lightbar_leds: "24"
+  lightbar_leds: "28"
   usb_tx_pin: GPIO1           # UART0 TX, to the DevKit's USB-UART bridge (PC sees /dev/ttyUSB*)
   usb_rx_pin: GPIO3           # UART0 RX
   usb_baud: "115200"

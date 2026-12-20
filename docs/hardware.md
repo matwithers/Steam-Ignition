@@ -47,7 +47,7 @@ running.
 |---|---|---|---|---|
 | MB PWR SW (opto U2) | **GPIO25** | Output | High = pressed | Must default low. Needs JP1 and JP2 fitted. |
 | MB PWR LED sense (opto U3, TP5 "SNS") | **GPIO34** | Input only | Low = LED on | No internal pull-up on GPIO34: uses the board's. `inverted: true`. |
-| ARGB data (U4 to J3 DIN) | **GPIO4** | Output | - | WS2812, GRB. 24 LEDs in the prototype. |
+| ARGB data (U4 to J3 DIN) | **GPIO4** | Output | - | WS2812, GRB. The bar has 28 LEDs. |
 | Expansion | GPIO32, GPIO33, GPIO26, GPIO27 | Any | - | On J4, unused. |
 | USB to PC | GPIO1 (TX) / GPIO3 (RX) | UART0 | - | Through the DevKit's USB-UART bridge. See below. |
 

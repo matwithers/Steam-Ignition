@@ -167,6 +167,5 @@ Phase 2 keeps the composer's rendering ideas but feeds it from the PC over USB.
 ### Open points for phase 2
 - Confirm whether Steam shows the light bar settings on non-Valve hardware with only the shim, or
   whether it also checks DMI vendor/product.
-- How many LEDs the real bar has on this build (prototype: 24).
 - Whether Steam accepts the stand-in files (`sudo python3 linux/c0m4t-lightbar.py --watch`).
 - If not: fall back to a DKMS kernel module, with the rebuild pain that brings.

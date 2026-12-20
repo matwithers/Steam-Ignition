@@ -1,0 +1,15 @@
+[Unit]
+Description=C0M4T Ignition light bar bridge (Steam light bar -> board over USB)
+# Steam looks for the light bar when it starts, so be ready before the desktop/Game Mode.
+Before=display-manager.service
+After=local-fs.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /var/lib/c0m4t-ignition/c0m4t-lightbar.py
+ExecStopPost=/usr/bin/python3 /var/lib/c0m4t-ignition/c0m4t-lightbar.py --undo
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

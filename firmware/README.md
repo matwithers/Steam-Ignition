@@ -19,7 +19,9 @@ Needs **ESPHome 2026.12 or newer**.
 | PC Power | binary sensor | On or not |
 | PC | switch | Turn on: presses power if the PC is off or asleep. Turn off: presses power once if it is on (the OS decides shut down or sleep). |
 | Power Button | button | Short press (250 ms) |
-| Light Bar | light | The ARGB bar, with effects. Only lights while the PC is on (it runs from SATA power). |
+| Light Bar | light | The ARGB bar, with effects. Only lights while the PC is on (it runs from SATA power). Effect **SteamOS** shows what Steam set (needs `linux/` on the PC). |
+| Light Bar Control | select (config) | **SteamOS**: the bar follows Steam whenever the PC is on, starting from the last settings it remembers. **Home Assistant**: leave the bar to HA |
+| SteamOS Light Bar | diagnostic | What SteamOS last asked for, and whether the PC is still sending |
 | Firmware | update | New releases, one click to install |
 | Setup Status | text sensor | What still needs setting up, or Ready |
 | Wake on Controller | switch (config) | Turn controller wake on or off |
@@ -35,10 +37,11 @@ Needs **ESPHome 2026.12 or newer**.
 ## Install (no YAML, no Device Builder)
 
 1. **Install the firmware from the web page** (Chrome or Edge):
-   <https://matwithers.github.io/Steam-Ignition/>. Plug the DevKit's USB into the computer, press
-   **Install**, then **Configure Wi-Fi** and pick your network.
-   (Skipped Wi-Fi? Join the **C0M4T Ignition Setup** hotspot from a phone within 30 minutes of
-   the board powering up and enter it there.)
+   <https://matwithers.github.io/Steam-Ignition/>. Plug the DevKit's USB into the computer and
+   press **Install**.
+   Then set Wi-Fi: join the **C0M4T Ignition Setup** hotspot from a phone within 30 minutes of
+   the board powering up and pick your network there. (There's no Wi-Fi setup over USB: the USB
+   port carries the SteamOS light bar.)
 2. **Add it in Home Assistant.** It appears by itself under **Settings > Devices & services >
    Discovered** as **C0M4T Ignition XXXXXX**. Click **Add**, give it a name (for example
    "Lounge Steam Machine") and pick its area. HA also gives the board its own encryption key here.
@@ -79,7 +82,7 @@ Press the DevKit's **EN** button to restart the board.
 | File | What |
 |---|---|
 | `c0m4t-ignition.yaml` | Core config (everything the board does) |
-| `c0m4t-ignition.factory.yaml` | Core + local components + Improv Wi-Fi setup + update checks. Releases are built from this. |
+| `c0m4t-ignition.factory.yaml` | Core + local components + update checks. Releases are built from this. |
 | `c0m4t-ignition.adopt.yaml` | Core + components from GitHub. What "Take Control" in the Device Builder pulls in. |
 | `components/` | External components |
 

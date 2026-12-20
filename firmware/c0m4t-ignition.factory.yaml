@@ -1,6 +1,6 @@
 # Factory firmware: what GitHub Actions builds for each release, and what the install page
 # flashes. It is the core config plus the bits only a ready-made firmware needs:
-# Wi-Fi setup over USB, and update checks so Home Assistant can offer new releases.
+# update checks so Home Assistant can offer new releases.
 
 packages:
   core: !include c0m4t-ignition.yaml
@@ -17,8 +17,8 @@ dashboard_import:
   package_import_url: github://matwithers/Steam-Ignition/firmware/c0m4t-ignition.adopt.yaml@main
   import_full_config: false
 
-# Wi-Fi setup from the install page right after flashing, over the same USB cable.
-improv_serial:
+# No Improv (Wi-Fi setup over USB): the USB port carries the SteamOS light bar instead.
+# New boards get Wi-Fi from the "C0M4T Ignition Setup" hotspot.
 
 # Firmware updates from GitHub, shown in Home Assistant as an update ("Firmware").
 http_request:

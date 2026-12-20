@@ -1,0 +1,69 @@
+#pragma once
+
+#include <cstdint>
+#include <string>
+
+#include "esphome/components/light/addressable_light.h"
+#include "esphome/components/uart/uart.h"
+#include "esphome/core/component.h"
+#include "esphome/core/preferences.h"
+
+namespace esphome::lightbar_link {
+
+static constexpr int SRC_LEDS = 17;  // Steam's light bar has 17 LEDs
+
+enum Effect : uint8_t { OFF = 0, MANUAL, NORMAL, RAINBOW, BREATH, PATROL, FACTORY, DEMO, EFFECT_COUNT };
+
+struct BarState {
+  uint8_t version{1};
+  uint8_t enabled{0};
+  uint8_t effect{OFF};
+  uint8_t delay{8};
+  uint8_t scale{0x38};
+  uint8_t rgb[SRC_LEDS][3]{};
+} __attribute__((packed));
+
+class LightbarLink : public Component, public uart::UARTDevice {
+ public:
+  void setup() override;
+  void loop() override;
+  void dump_config() override;
+  float get_setup_priority() const override { return setup_priority::DATA; }
+
+  void set_num_leds(int n) { this->num_leds_ = n; }
+  void set_save_delay(uint32_t ms) { this->save_delay_ms_ = ms; }
+
+  /// Draw the current SteamOS light bar into the strip. Call from an addressable_lambda.
+  void render(light::AddressableLight &it);
+
+  /// True once settings have been received from SteamOS (now or before a restart).
+  bool has_state() const { return this->have_state_; }
+  /// Seconds since the last line from the PC, or -1 if none since boot.
+  int32_t seconds_since_update() const;
+  std::string describe() const;
+
+ protected:
+  void handle_line_();
+  void render_effect_(uint8_t effect, uint32_t elapsed, Color *out);
+
+  int num_leds_{24};
+  uint32_t save_delay_ms_{30000};
+
+  BarState state_{};
+  BarState saved_{};
+  bool have_state_{false};
+  bool dirty_{false};
+  uint32_t changed_ms_{0};
+  uint32_t last_line_ms_{0};
+  bool got_line_{false};
+  uint32_t effect_start_ms_{0};
+  uint32_t last_hello_ms_{0};
+
+  char line_[192];
+  size_t line_len_{0};
+  bool line_overflow_{false};
+
+  ESPPreferenceObject pref_;
+};
+
+}  // namespace esphome::lightbar_link

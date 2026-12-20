@@ -9,7 +9,8 @@ DevKit's socket), then press the button. Use Chrome or Edge.
 
 <esp-web-install-button manifest="firmware/c0m4t-ignition.manifest.json"></esp-web-install-button>
 
-When it finishes, choose **Configure Wi-Fi** and pick your network.
+When it finishes, unplug the board and fit it in the PC. Within 30 minutes of it powering up,
+join the **C0M4T Ignition Setup** Wi-Fi hotspot from your phone and pick your home network.
 
 ## 2. Add it to Home Assistant
 

@@ -1,0 +1,240 @@
+#include "lightbar_link.h"
+
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+
+#include "esphome/core/hal.h"
+#include "esphome/core/log.h"
+
+namespace esphome::lightbar_link {
+
+static const char *const TAG = "lightbar_link";
+static const char *const EFFECT_NAMES[EFFECT_COUNT] = {"off",    "manual", "normal",  "rainbow",
+                                                       "breath", "patrol", "factory", "demo"};
+static constexpr uint32_t PREF_HASH = 0x4C42534BUL;  // "LBSK"
+static constexpr uint32_t HELLO_INTERVAL_MS = 2000;
+
+void LightbarLink::setup() {
+  this->pref_ = global_preferences->make_preference<BarState>(PREF_HASH, true);
+  BarState loaded{};
+  if (this->pref_.load(&loaded) && loaded.version == 1 && loaded.effect < EFFECT_COUNT) {
+    this->state_ = loaded;
+    this->saved_ = loaded;
+    this->have_state_ = true;
+    ESP_LOGI(TAG, "Restored last light bar: %s", this->describe().c_str());
+  }
+  this->effect_start_ms_ = millis();
+}
+
+void LightbarLink::dump_config() {
+  ESP_LOGCONFIG(TAG,
+                "Light bar link:\n"
+                "  LEDs: %d\n"
+                "  Save after: %" PRIu32 " ms unchanged\n"
+                "  Remembered state: %s",
+                this->num_leds_, this->save_delay_ms_, this->have_state_ ? "yes" : "no");
+}
+
+void LightbarLink::loop() {
+  const uint32_t now = millis();
+
+  uint8_t c;
+  while (this->available() && this->read_byte(&c)) {
+    if (c == '\n' || c == '\r') {
+      if (!this->line_overflow_ && this->line_len_ > 0) {
+        this->line_[this->line_len_] = 0;
+        this->handle_line_();
+      }
+      this->line_len_ = 0;
+      this->line_overflow_ = false;
+    } else if (this->line_len_ < sizeof(this->line_) - 1) {
+      this->line_[this->line_len_++] = static_cast<char>(c);
+    } else {
+      this->line_overflow_ = true;
+    }
+  }
+
+  // Let the PC find us among other USB-serial devices.
+  if (now - this->last_hello_ms_ >= HELLO_INTERVAL_MS) {
+    this->last_hello_ms_ = now;
+    char hello[40];
+    snprintf(hello, sizeof(hello), "C0M4T Ignition leds=%d\n", this->num_leds_);
+    this->write_str(hello);
+  }
+
+  // Save to flash only once the settings have stopped changing, and only if they differ.
+  if (this->dirty_ && now - this->changed_ms_ >= this->save_delay_ms_) {
+    this->dirty_ = false;
+    if (memcmp(&this->state_, &this->saved_, sizeof(BarState)) != 0) {
+      this->pref_.save(&this->state_);
+      this->saved_ = this->state_;
+      ESP_LOGD(TAG, "Saved light bar settings");
+    }
+  }
+}
+
+static int hex_nibble(char c) {
+  if (c >= '0' && c <= '9')
+    return c - '0';
+  if (c >= 'a' && c <= 'f')
+    return c - 'a' + 10;
+  if (c >= 'A' && c <= 'F')
+    return c - 'A' + 10;
+  return -1;
+}
+
+void LightbarLink::handle_line_() {
+  // LB <enabled> <effect> <delay> <scale> <RRGGBB x 17>
+  if (strncmp(this->line_, "LB ", 3) != 0)
+    return;
+  char effect_name[16];
+  unsigned enabled, delay, scale;
+  char hex[SRC_LEDS * 6 + 2];
+  if (sscanf(this->line_ + 3, "%u %15s %u %u %103s", &enabled, effect_name, &delay, &scale, hex) != 5) {
+    ESP_LOGW(TAG, "Bad line from PC");
+    return;
+  }
+  if (strlen(hex) != SRC_LEDS * 6) {
+    ESP_LOGW(TAG, "Bad colour list from PC");
+    return;
+  }
+  BarState s{};
+  s.enabled = enabled ? 1 : 0;
+  s.effect = MANUAL;
+  for (uint8_t i = 0; i < EFFECT_COUNT; i++) {
+    if (strcmp(effect_name, EFFECT_NAMES[i]) == 0)
+      s.effect = i;
+  }
+  s.delay = delay > 20 ? 20 : delay;
+  s.scale = scale > 255 ? 255 : scale;
+  for (int i = 0; i < SRC_LEDS * 3; i++) {
+    int hi = hex_nibble(hex[i * 2]), lo = hex_nibble(hex[i * 2 + 1]);
+    if (hi < 0 || lo < 0) {
+      ESP_LOGW(TAG, "Bad colour list from PC");
+      return;
+    }
+    s.rgb[i / 3][i % 3] = static_cast<uint8_t>(hi * 16 + lo);
+  }
+
+  const uint32_t now = millis();
+  this->last_line_ms_ = now;
+  this->got_line_ = true;
+  if (!this->have_state_ || memcmp(&s, &this->state_, sizeof(BarState)) != 0) {
+    if (!this->have_state_ || s.effect != this->state_.effect)
+      this->effect_start_ms_ = now;
+    this->state_ = s;
+    this->have_state_ = true;
+    this->dirty_ = true;
+    this->changed_ms_ = now;
+    ESP_LOGD(TAG, "From SteamOS: %s", this->describe().c_str());
+  }
+}
+
+int32_t LightbarLink::seconds_since_update() const {
+  if (!this->got_line_)
+    return -1;
+  return static_cast<int32_t>((millis() - this->last_line_ms_) / 1000);
+}
+
+std::string LightbarLink::describe() const {
+  char buf[96];
+  snprintf(buf, sizeof(buf), "%s, %s, speed %u, brightness %u, first colour #%02X%02X%02X",
+           this->state_.enabled ? "on" : "off", EFFECT_NAMES[this->state_.effect % EFFECT_COUNT],
+           this->state_.delay, this->state_.scale, this->state_.rgb[0][0], this->state_.rgb[0][1],
+           this->state_.rgb[0][2]);
+  return buf;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Effects, drawn at Steam's 17 LEDs and then stretched over the strip. They follow
+// steamos-led-wled's steam_effects.py (MIT), which Steam Machine light bar owners already use.
+
+static float speed_ms(float base, uint8_t delay) {
+  int d = 20 - delay + 1;
+  return base / (d < 1 ? 1 : d);  // delay 0 = slow, 20 = fast
+}
+
+static Color scaled(uint8_t r, uint8_t g, uint8_t b, float f) {
+  return Color(static_cast<uint8_t>(r * f), static_cast<uint8_t>(g * f), static_cast<uint8_t>(b * f));
+}
+
+static Color hue_to_rgb(float hue) {  // hue 0-360, full saturation and value
+  float h = fmodf(hue, 360.0f) / 60.0f;
+  float x = 1.0f - fabsf(fmodf(h, 2.0f) - 1.0f);
+  float r = 0, g = 0, b = 0;
+  switch (static_cast<int>(h)) {
+    case 0: r = 1; g = x; break;
+    case 1: r = x; g = 1; break;
+    case 2: g = 1; b = x; break;
+    case 3: g = x; b = 1; break;
+    case 4: r = x; b = 1; break;
+    default: r = 1; b = x; break;
+  }
+  return Color(static_cast<uint8_t>(r * 255), static_cast<uint8_t>(g * 255), static_cast<uint8_t>(b * 255));
+}
+
+void LightbarLink::render_effect_(uint8_t effect, uint32_t elapsed, Color *out) {
+  const BarState &s = this->state_;
+  const int n = SRC_LEDS;
+  const uint8_t r = s.rgb[0][0], g = s.rgb[0][1], b = s.rgb[0][2];
+  switch (effect) {
+    case RAINBOW: {
+      float offset = fmodf(elapsed / speed_ms(8000.0f, s.delay) * 360.0f, 360.0f);
+      for (int i = 0; i < n; i++)
+        out[i] = hue_to_rgb(offset + i * (360 / n));
+      break;
+    }
+    case BREATH: {
+      float f = 0.5f + 0.5f * sinf(elapsed / speed_ms(5000.0f, s.delay) * 2.0f * static_cast<float>(M_PI));
+      f = f < 0.2f ? 0.2f : (f > 1.0f ? 1.0f : f);
+      for (int i = 0; i < n; i++)
+        out[i] = scaled(r, g, b, f);
+      break;
+    }
+    case PATROL: {
+      float pos = fmodf(elapsed / speed_ms(3000.0f, s.delay), 2.0f * n);
+      if (pos >= n)
+        pos = 2.0f * n - pos;
+      for (int i = 0; i < n; i++) {
+        float f = expf(-((i - pos) * (i - pos)) / (n / 4.0f));
+        out[i] = scaled(r, g, b, f > 1.0f ? 1.0f : f);
+      }
+      break;
+    }
+    case FACTORY: {
+      uint32_t cycle = static_cast<uint32_t>(elapsed / speed_ms(2000.0f, s.delay)) % 2;
+      for (int i = 0; i < n; i++)
+        out[i] = ((i + cycle) % 2 == 0) ? Color(r, g, b) : Color(255 - r, 255 - g, 255 - b);
+      break;
+    }
+    case DEMO: {
+      static const uint8_t ORDER[5] = {RAINBOW, BREATH, PATROL, FACTORY, MANUAL};
+      this->render_effect_(ORDER[(elapsed / 5000) % 5], elapsed % 5000, out);
+      return;
+    }
+    default:  // off, manual, normal: the colours Steam set
+      for (int i = 0; i < n; i++)
+        out[i] = Color(s.rgb[i][0], s.rgb[i][1], s.rgb[i][2]);
+      break;
+  }
+}
+
+void LightbarLink::render(light::AddressableLight &it) {
+  const int count = it.size();
+  if (!this->have_state_ || !this->state_.enabled) {
+    for (int i = 0; i < count; i++)
+      it[i] = Color::BLACK;
+    return;
+  }
+  Color src[SRC_LEDS];
+  this->render_effect_(this->state_.effect, millis() - this->effect_start_ms_, src);
+  const float k = this->state_.scale / 255.0f;
+  for (int i = 0; i < count; i++) {
+    const Color &c = src[i * SRC_LEDS / count];
+    it[i] = scaled(c.r, c.g, c.b, k);
+  }
+}
+
+}  // namespace esphome::lightbar_link

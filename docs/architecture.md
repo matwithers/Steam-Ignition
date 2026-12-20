@@ -131,22 +131,32 @@ attributes `effect` (off, manual, normal, rainbow, breath, patrol, factory, demo
 `multi_intensity_startup`, `brightness_startup`. Steam writes these. The real driver only loads
 on Valve hardware (DMI check), so on a DIY build nothing appears and Steam has nothing to drive.
 
-### Our approach (no OpenRGB)
-1. **Shim kernel module** (`linux/`): registers the same `valve-leds[0..16]` LEDs with the same
-   attributes, but instead of talking to an embedded controller it keeps the values in memory and
-   exposes them to userspace through a character device that can be `poll()`ed for changes.
-   Community projects (`steamos-led-wled`, `leds-valve-shim`) show Steam drives such a shim on
-   non-Valve PCs.
-2. **Bridge service** (Python, stdlib only, systemd): waits for changes, renders the animated
-   effects (rainbow, breath, patrol, ...) because the real ones run in the EC firmware, maps
-   17 LEDs to the bar's length, and sends frames to the board.
-3. **Link to the board** over the DevKit's USB-UART (`/dev/ttyUSB0`), opened with DTR/RTS
-   held low. Phase 1 uses UART0 for logs and Improv Wi-Fi setup; the link must share it (for
-   example: Improv only until Wi-Fi is set, logger over Wi-Fi only). A small framed binary protocol (start bytes, type, length, payload, CRC) carries LED
-   frames and, later, PC events (going to sleep, shutting down) and Bluetooth info.
-4. **Firmware**: an addressable light effect "SteamOS" that shows the latest frame from the PC.
-   When frames stop it falls back to whatever HA has chosen. The bar is powered from SATA, so
-   it is dark whenever the PC is off, whatever the firmware does.
+### Our approach (no OpenRGB, no kernel module)
+Rebuilding a kernel module (`leds-valve-shim`) after every SteamOS kernel update was the pain
+with earlier setups, so phase 2 stays entirely in user space:
+
+1. **Stand-in light bar files.** Steam runs as the desktop user and just writes text files in
+   `/sys/class/leds/valve-leds*/` (Bazzite only makes them writable with a udev rule). The bridge
+   builds a tmpfs copy of `/sys/class/leds` (real LEDs as links, plus `valve-leds[0..16]` as
+   ordinary 0666 files with the driver's names and starting values) and bind-mounts it over
+   `/sys/class/leds` before the desktop starts. Untested: whether Steam is happy with plain
+   files, or looks the LEDs up through udev and ignores them.
+2. **Bridge service** (`linux/c0m4t-lightbar.py`, Python stdlib only, systemd, installed in
+   `/var/lib` and `/etc`, which SteamOS updates keep): polls the files about 30 times a second and
+   sends Steam's settings to the board when they change (and every 2 s).
+3. **Link to the board** over the DevKit's USB-UART (UART0, `/dev/ttyUSB*`). The bridge finds the
+   board itself: CP2102/CH340 USB IDs plus the hello line `C0M4T Ignition leds=<n>` that the
+   board sends every 2 s. The port is opened with `HUPCL` off and DTR/RTS cleared and kept open.
+   UART0 is used only for this link: the logger is off on UART0 (logs over Wi-Fi) and Improv
+   serial is gone (new boards get Wi-Fi from the setup hotspot). Protocol, one text line:
+   `LB <enabled> <effect> <delay> <brightness_scale> <17 x RRGGBB>`.
+4. **Firmware** (`lightbar_link` component): draws Steam's effects itself (off/manual/normal =
+   Steam's colours, rainbow, breath, patrol, factory, demo, following steamos-led-wled's
+   renderer), stretched from 17 LEDs to the bar. It keeps the last settings and saves them to
+   flash once they have been unchanged for 30 s, so the bar comes back as it was the moment the
+   PC powers on, before SteamOS has loaded. The "SteamOS" light effect is switched on whenever the
+   PC turns on and **Light Bar Control** is "SteamOS"; set it to "Home Assistant" to drive the bar
+   from HA instead.
 
 ### The prototype's approach
 The prototype has a `steam_bar_composer` component driven by a Home Assistant action
@@ -158,5 +168,5 @@ Phase 2 keeps the composer's rendering ideas but feeds it from the PC over USB.
 - Confirm whether Steam shows the light bar settings on non-Valve hardware with only the shim, or
   whether it also checks DMI vendor/product.
 - How many LEDs the real bar has on this build (prototype: 24).
-- SteamOS updates replace the root filesystem: the module is built with DKMS and the installer
-  can be re-run after an update.
+- Whether Steam accepts the stand-in files (`sudo python3 linux/c0m4t-lightbar.py --watch`).
+- If not: fall back to a DKMS kernel module, with the rebuild pain that brings.

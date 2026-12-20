@@ -19,7 +19,7 @@ Home Assistant as an ESPHome device.
 | Wake on controller | While the PC is off or asleep the ESP32 takes the PC's Bluetooth address, so a paired controller that tries to reconnect reaches the ESP32 instead, which then presses power. Classic BT and BLE (Xbox). | Working on hardware with two 8BitDo Ultimate 2C (Classic BT). BLE (Xbox) not yet tested |
 | Configure from Home Assistant | ESPHome entities for controller addresses, wake on/off, guard time | Written |
 | ARGB light bar | ESPHome addressable light on the ARGB header | Basic light with effects |
-| SteamOS controls the light bar like a real Steam Machine | Linux kernel module that provides the same `valve-leds` light bar Steam drives, and a service that forwards it to the board over USB | Phase 2 |
+| SteamOS controls the light bar like a real Steam Machine | A user-space service gives Steam the same `valve-leds` light bar files it drives on a real Steam Machine (no kernel module) and forwards Steam's settings to the board over USB. The board draws the effects and remembers them | Phase 2 prototype, untested |
 
 ## How it fits together
 
@@ -32,7 +32,7 @@ Home Assistant as an ESPHome device.
  MB PWR SW  <──┤   (optocouplers U2, U3)     └──────┬──────────┘
  MB PWR LED ──>┘                                    │ USB (DevKit USB-UART) to MB USB header, powers ESP32
                                                     ▼
-                                         SteamOS: valve-leds shim + bridge service (phase 2)
+                                         SteamOS: c0m4t-lightbar service (phase 2)
 
  Game controller ── Bluetooth ──> PC (when on)  /  ESP32 spoofing the PC address (when off/asleep)
 ```
@@ -82,12 +82,13 @@ Step by step: [firmware/README.md](firmware/README.md). Making a release: [RELEA
 - [ ] Still to check on hardware: sleep and force off from HA, sleep detection, a BLE (Xbox) controller
 
 ### Phase 2: LED bar
-- [ ] Linux kernel module providing `/sys/class/leds/valve-leds[0..16]` (what Steam writes on a real Steam Machine)
-- [ ] Bridge service: reads the light bar state, renders Steam's effects, sends frames to the board over USB serial
-- [ ] Firmware: serial link protocol and an effect that shows PC frames, falling back to HA effects when the PC is off
+- [x] Stand-in `/sys/class/leds/valve-leds[0..16]` from user space (tmpfs + bind mount), no kernel module
+- [x] Bridge service: finds the board on USB by itself, sends Steam's settings when they change
+- [x] Firmware: `lightbar_link` draws Steam's effects, remembers the last ones for the next power-on; **Light Bar Control** picks SteamOS or HA
+- [x] Installer that needs no `steamos-readonly disable` and survives SteamOS updates
+- [ ] Test on the PC: does Steam drive the stand-in files (`--watch`), and the whole chain to the bar
 - [ ] Optional: the PC tells the board its Bluetooth address and paired controllers over the same link
-- [ ] DKMS packaging and an installer that copes with SteamOS's read-only root
 
 ## Licence
 
-To be decided. Note that any kernel module in `linux/` must be GPL-2.0 compatible.
+To be decided.

@@ -1,0 +1,442 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+"""C0M4T Ignition light bar bridge for SteamOS (no kernel module).
+
+On a real Steam Machine, Steam drives the front light bar by writing plain text files under
+/sys/class/leds/valve-leds[0..16]/ (multi_intensity, brightness, effect, delay, ...). This
+daemon makes those files exist on any PC, without a kernel driver:
+
+  1. At start it builds a copy of /sys/class/leds in memory (tmpfs): the PC's real LEDs as
+     links, plus valve-leds[0..16] as ordinary files that anyone may write. It then mounts
+     that copy over /sys/class/leds, so Steam finds a light bar.
+  2. It watches those files.
+  3. It finds the C0M4T Ignition board on USB by itself and sends it Steam's settings
+     whenever they change. The board draws the effects (rainbow, breath, ...) and remembers
+     the last settings, so the bar lights up as soon as the PC powers on.
+
+Nothing is built against the kernel, so kernel and SteamOS updates don't break it.
+Python 3 standard library only. Runs as root (it mounts), normally as a systemd service.
+
+  sudo python3 c0m4t-lightbar.py            run the bridge
+  sudo python3 c0m4t-lightbar.py --watch    no board needed: print what Steam writes
+  sudo python3 c0m4t-lightbar.py --undo     remove the stand-in light bar
+
+The file layout follows the Steam Machine driver as reproduced by leds-valve-shim
+(steamos-led-wled, MIT), which Steam Machine light bar owners already use.
+"""
+
+import argparse
+import errno
+import fcntl
+import glob
+import os
+import select
+import shutil
+import signal
+import struct
+import subprocess
+import sys
+import termios
+import time
+
+# ---------------------------------------------------------------------------------------------
+# Settings
+
+LEDS_DIR = "/sys/class/leds"
+STAGE_DIR = "/run/c0m4t-ignition/leds"   # tmpfs copy that is mounted over LEDS_DIR
+SRC_LEDS = 17                            # Steam's light bar has 17 RGB LEDs
+LED_NAME = "valve-leds[{}]"
+POLL_S = 0.03                            # how often to check Steam's files (about 33 per second)
+KEEPALIVE_S = 2.0                        # resend the settings this often even if unchanged
+DEFAULT_TARGET_LEDS = 24                 # only for the log; the board knows its own LED count
+
+# USB-serial chips used on ESP32 DevKit V1 boards: CP2102 and CH340/CH341.
+USB_IDS = {("10c4", "ea60"), ("1a86", "7523"), ("1a86", "55d4")}
+BAUD = termios.B115200
+HELLO = b"C0M4T Ignition"                # the board sends "C0M4T Ignition leds=24" every 2 s
+HELLO_WAIT_S = 3.0
+
+EFFECTS = ["off", "manual", "normal", "rainbow", "breath", "patrol", "factory", "demo"]
+
+# Files in each valve-leds[N] folder and their starting values, as the Steam Machine driver
+# (and leds-valve-shim) report them. "rw" files can be written by Steam.
+FILES = {
+    # standard multicolour LED class files
+    "brightness": ("rw", "255"),
+    "max_brightness": ("ro", "255"),
+    "multi_index": ("ro", "red green blue"),
+    "multi_intensity": ("rw", "0 0 0"),
+    "trigger": ("rw", "[none]"),
+    # light bar files (shared by all 17 LEDs)
+    "enabled": ("rw", "1"),
+    "effect": ("rw", "off"),
+    "effect_index": ("ro", " ".join(EFFECTS)),
+    "delay": ("rw", "0x08"),
+    "delay_range": ("ro", "0-20"),
+    "breath_offset": ("rw", "0x04"),
+    "breath_level": ("rw", "0x20"),
+    "patrol_num": ("rw", "0x03"),
+    "color_shift": ("rw", "0x05"),
+    "brightness_scale": ("rw", "0x38"),
+    "brightness_startup": ("rw", "0x38"),
+    "multi_intensity_startup": ("rw", "0 0 255"),
+    "uevent": ("ro", ""),
+}
+SHARED = ["enabled", "effect", "delay", "breath_offset", "breath_level", "patrol_num",
+          "color_shift", "brightness_scale"]
+
+
+def log(*args):
+    print(*args, flush=True)
+
+
+# ---------------------------------------------------------------------------------------------
+# Stand-in light bar files (tmpfs mounted over /sys/class/leds)
+
+def is_mounted(path):
+    path = os.path.realpath(path)
+    with open("/proc/self/mountinfo") as f:
+        return any(line.split()[4] == path for line in f)
+
+
+def real_lightbar_present():
+    """A real Steam Machine (or leds-valve / leds-valve-shim) already provides the files."""
+    return (not is_mounted(LEDS_DIR)) and os.path.exists(
+        os.path.join(LEDS_DIR, LED_NAME.format(0)))
+
+
+def build_stage(leds_dir=LEDS_DIR, stage_dir=STAGE_DIR, mount=True):
+    """Make the stand-in /sys/class/leds. Returns the folder Steam will see."""
+    if mount and is_mounted(leds_dir):
+        log(f"{leds_dir} already replaced; reusing it")
+        return leds_dir
+    os.makedirs(stage_dir, exist_ok=True)
+    if mount and not is_mounted(stage_dir):
+        subprocess.run(["mount", "-t", "tmpfs", "-o", "mode=0755,size=8m",
+                        "c0m4t-leds", stage_dir], check=True)
+    # The PC's own LEDs (keyboard Caps Lock etc.) stay reachable through links.
+    for name in os.listdir(leds_dir):
+        if name.startswith("valve-leds"):
+            continue
+        link = os.path.join(stage_dir, name)
+        if not os.path.lexists(link):
+            os.symlink(os.path.realpath(os.path.join(leds_dir, name)), link)
+    for i in range(SRC_LEDS):
+        d = os.path.join(stage_dir, LED_NAME.format(i))
+        os.makedirs(d, exist_ok=True)
+        os.chmod(d, 0o755)
+        for fname, (mode, value) in FILES.items():
+            p = os.path.join(d, fname)
+            with open(p, "w") as f:
+                f.write(value + "\n")
+            # Writable for everyone, like Bazzite's udev rule does for the real driver,
+            # because Steam runs as the desktop user, not root.
+            os.chmod(p, 0o666 if mode == "rw" else 0o444)
+    if mount:
+        subprocess.run(["mount", "--bind", stage_dir, leds_dir], check=True)
+        log(f"Stand-in light bar mounted on {leds_dir} (valve-leds[0..{SRC_LEDS - 1}])")
+        return leds_dir
+    return stage_dir
+
+
+def undo():
+    for path in (LEDS_DIR, STAGE_DIR):
+        while is_mounted(path):
+            subprocess.run(["umount", "-l", path], check=False)
+    shutil.rmtree(os.path.dirname(STAGE_DIR), ignore_errors=True)
+    log("Stand-in light bar removed")
+
+
+# ---------------------------------------------------------------------------------------------
+# Reading what Steam wrote
+
+def _read(path):
+    try:
+        with open(path) as f:
+            return f.readline().strip()
+    except OSError:
+        return ""
+
+
+def _num(text, default=0):
+    try:
+        return int(text.split()[0], 0)
+    except (ValueError, IndexError):
+        return default
+
+
+class LightBarState:
+    """Steam's current light bar settings, read from the valve-leds files."""
+
+    def __init__(self, root):
+        self.root = root
+        self.dirs = [os.path.join(root, LED_NAME.format(i)) for i in range(SRC_LEDS)]
+        self.stamp = None
+        self.enabled = True
+        self.effect = "off"
+        self.delay = 8
+        self.brightness_scale = 0x38
+        self.pixels = [(0, 0, 0)] * SRC_LEDS
+
+    def _stamp(self):
+        out = []
+        for d in self.dirs:
+            for fname in ("multi_intensity", "brightness", *SHARED):
+                try:
+                    st = os.stat(os.path.join(d, fname))
+                    out.append((st.st_mtime_ns, st.st_size))
+                except OSError:
+                    out.append(None)
+        return out
+
+    def _newest(self, fname):
+        """Shared settings live in every LED folder; Steam may write any one of them."""
+        best, best_t = "", -1
+        for d in self.dirs:
+            p = os.path.join(d, fname)
+            try:
+                t = os.stat(p).st_mtime_ns
+            except OSError:
+                continue
+            if t > best_t:
+                best, best_t = _read(p), t
+        return best
+
+    def refresh(self):
+        """Re-read the files if anything changed. Returns True when something changed."""
+        stamp = self._stamp()
+        if stamp == self.stamp:
+            return False
+        self.stamp = stamp
+        self.enabled = _num(self._newest("enabled"), 1) != 0
+        effect = self._newest("effect").lower()
+        self.effect = effect if effect in EFFECTS else "manual"
+        self.delay = max(0, min(20, _num(self._newest("delay"), 8)))
+        self.brightness_scale = max(0, min(255, _num(self._newest("brightness_scale"), 0x38)))
+        pixels = []
+        for d in self.dirs:
+            rgb = (_read(os.path.join(d, "multi_intensity")).split() + ["0", "0", "0"])[:3]
+            bri = _num(_read(os.path.join(d, "brightness")), 255)
+            # Same as the kernel's led_mc_calc_color_components(): intensity * brightness / max
+            pixels.append(tuple(max(0, min(255, _num(c))) * max(0, min(255, bri)) // 255
+                                for c in rgb))
+        self.pixels = pixels
+        return True
+
+    def describe(self):
+        return (f"enabled={int(self.enabled)} effect={self.effect} delay={self.delay} "
+                f"brightness_scale={self.brightness_scale} led0={self.pixels[0]}")
+
+
+# ---------------------------------------------------------------------------------------------
+# What goes to the board
+
+def state_line(state):
+    """One text line with Steam's settings. The board draws the effect itself and remembers
+    it, so the bar comes back straight away the next time the PC powers on."""
+    colours = "".join("{:02X}{:02X}{:02X}".format(*p) for p in state.pixels)
+    return (f"LB {int(state.enabled)} {state.effect} {state.delay} "
+            f"{state.brightness_scale} {colours}\n").encode("ascii")
+
+
+# ---------------------------------------------------------------------------------------------
+# Finding and talking to the board
+
+def candidate_ports():
+    """ttyUSB/ttyACM ports whose USB chip is one a DevKit V1 uses."""
+    ports = []
+    for tty in sorted(glob.glob("/sys/class/tty/ttyUSB*") + glob.glob("/sys/class/tty/ttyACM*")):
+        dev = os.path.realpath(os.path.join(tty, "device"))
+        while dev and dev != "/":
+            vid = _read(os.path.join(dev, "idVendor"))
+            if vid:
+                pid = _read(os.path.join(dev, "idProduct"))
+                if (vid.lower(), pid.lower()) in USB_IDS:
+                    ports.append("/dev/" + os.path.basename(tty))
+                break
+            dev = os.path.dirname(dev)
+    return ports
+
+
+def open_port(path):
+    """Open a serial port without resetting the ESP32.
+
+    The DevKit resets when DTR/RTS change, so: no hang-up on close (HUPCL off), and DTR and
+    RTS are cleared together straight after opening. Linux raises both on the very first
+    open; the port is then kept open so that happens at most once per boot.
+    """
+    fd = os.open(path, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
+    try:
+        attrs = termios.tcgetattr(fd)
+        iflag, oflag, cflag, lflag, _, _, cc = attrs
+        iflag = 0
+        oflag = 0
+        lflag = 0
+        cflag = (cflag & ~(termios.CSIZE | termios.PARENB | termios.CSTOPB | termios.HUPCL
+                           | getattr(termios, "CRTSCTS", 0)))
+        cflag |= termios.CS8 | termios.CREAD | termios.CLOCAL
+        cc[termios.VMIN] = 0
+        cc[termios.VTIME] = 0
+        termios.tcsetattr(fd, termios.TCSANOW, [iflag, oflag, cflag, lflag, BAUD, BAUD, cc])
+        bits = struct.pack("I", termios.TIOCM_DTR | termios.TIOCM_RTS)
+        try:
+            fcntl.ioctl(fd, termios.TIOCMBIC, bits)
+        except OSError:
+            pass  # not a real serial port (e.g. a test pty)
+    except Exception:
+        os.close(fd)
+        raise
+    return fd
+
+
+def read_hello(fd, wait_s):
+    """Wait for the board's hello line. Returns its LED count, or None."""
+    buf = b""
+    end = time.monotonic() + wait_s
+    while time.monotonic() < end:
+        r, _, _ = select.select([fd], [], [], max(0.0, end - time.monotonic()))
+        if not r:
+            continue
+        try:
+            chunk = os.read(fd, 256)
+        except BlockingIOError:
+            continue
+        if not chunk:
+            continue
+        buf = (buf + chunk)[-512:]
+        while b"\n" in buf:
+            line, buf = buf.split(b"\n", 1)
+            if HELLO in line:
+                leds = DEFAULT_TARGET_LEDS
+                for word in line.split():
+                    if word.startswith(b"leds="):
+                        leds = _num(word[5:].decode(errors="ignore"), DEFAULT_TARGET_LEDS)
+                return max(1, min(256, leds))
+    return None
+
+
+class Board:
+    def __init__(self):
+        self.fd = None
+        self.port = None
+        self.leds = DEFAULT_TARGET_LEDS
+        self.next_scan = 0.0
+
+    def connected(self):
+        return self.fd is not None
+
+    def find(self):
+        if time.monotonic() < self.next_scan:
+            return False
+        self.next_scan = time.monotonic() + 5.0
+        for port in candidate_ports():
+            try:
+                fd = open_port(port)
+            except OSError as e:
+                log(f"{port}: can't open ({e.strerror})")
+                continue
+            leds = read_hello(fd, HELLO_WAIT_S)
+            if leds is None:
+                os.close(fd)
+                continue
+            self.fd, self.port, self.leds = fd, port, leds
+            log(f"Found C0M4T Ignition on {port} ({leds} LEDs)")
+            return True
+        return False
+
+    def drain(self):
+        """Throw away what the board sends (its hello lines), so buffers never fill."""
+        try:
+            while os.read(self.fd, 1024):
+                pass
+        except (BlockingIOError, OSError):
+            pass
+
+    def send(self, frame):
+        try:
+            view = memoryview(frame)
+            end = time.monotonic() + 1.0
+            while view:
+                _, w, _ = select.select([], [self.fd], [], max(0.0, end - time.monotonic()))
+                if not w:
+                    raise OSError(errno.ETIMEDOUT, "write timed out")
+                view = view[os.write(self.fd, view):]
+            self.drain()
+            return True
+        except OSError as e:
+            log(f"Lost the board on {self.port} ({e.strerror or e}); searching again")
+            self.close()
+            return False
+
+    def close(self):
+        if self.fd is not None:
+            try:
+                os.close(self.fd)
+            except OSError:
+                pass
+        self.fd = None
+
+
+# ---------------------------------------------------------------------------------------------
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--watch", action="store_true",
+                    help="only set up the light bar files and print what Steam writes")
+    ap.add_argument("--undo", action="store_true", help="remove the stand-in light bar")
+    ap.add_argument("--keep", action="store_true",
+                    help="leave the stand-in light bar in place on exit")
+    args = ap.parse_args()
+
+    if os.geteuid() != 0:
+        sys.exit("Run as root (sudo): it needs to mount the light bar files.")
+    if args.undo:
+        undo()
+        return
+
+    if real_lightbar_present():
+        log("A real light bar driver is loaded; using its files as they are")
+        root = LEDS_DIR
+        ours = False
+    else:
+        root = build_stage()
+        ours = True
+
+    stop = []
+    signal.signal(signal.SIGTERM, lambda *_: stop.append(1))
+    signal.signal(signal.SIGINT, lambda *_: stop.append(1))
+
+    state = LightBarState(root)
+    board = Board()
+    last_line, last_send = None, 0.0
+    if args.watch:
+        log("Watching. Open Steam > Settings and change the light bar; Ctrl+C to stop.")
+    try:
+        while not stop:
+            changed = state.refresh()
+            if args.watch:
+                if changed:
+                    log(time.strftime("%H:%M:%S"), state.describe())
+                time.sleep(POLL_S)
+                continue
+            if not board.connected() and not board.find():
+                time.sleep(0.5)
+                continue
+            now = time.monotonic()
+            line = state_line(state)
+            if line != last_line or now - last_send >= KEEPALIVE_S:
+                if line != last_line:
+                    log(time.strftime("%H:%M:%S"), state.describe())
+                if board.send(line):
+                    last_line, last_send = line, now
+                else:
+                    last_line = None
+            time.sleep(POLL_S)
+    finally:
+        board.close()
+        if ours and not args.keep:
+            undo()
+
+
+if __name__ == "__main__":
+    main()

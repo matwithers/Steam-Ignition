@@ -1,0 +1,49 @@
+"""lightbar_link: the SteamOS light bar, received over USB serial and drawn by the board.
+
+The PC daemon (linux/c0m4t-lightbar.py) sends Steam's light bar settings as one text line
+whenever they change:
+
+    LB <enabled 0|1> <effect> <delay 0-20> <brightness_scale 0-255> <17 colours as RRGGBB>
+
+The board draws the effect itself (rainbow, breath, patrol, ...), so it keeps going while
+the PC is booting, and it remembers the last settings in flash (saved after they have been
+unchanged for a while, so flash is not worn out). Every two seconds the board also sends
+"C0M4T Ignition leds=<n>" so the daemon can find it among other USB-serial devices.
+
+Use it from an addressable_lambda light effect:  id(steamos_bar).render(it);
+"""
+
+import esphome.codegen as cg
+from esphome.components import uart
+import esphome.config_validation as cv
+from esphome.const import CONF_ID, CONF_NUM_LEDS
+
+CODEOWNERS = ["@matwithers"]
+DEPENDENCIES = ["uart"]
+
+CONF_SAVE_DELAY = "save_delay"
+
+lightbar_link_ns = cg.esphome_ns.namespace("lightbar_link")
+LightbarLink = lightbar_link_ns.class_("LightbarLink", cg.Component, uart.UARTDevice)
+
+CONFIG_SCHEMA = (
+    cv.Schema(
+        {
+            cv.GenerateID(): cv.declare_id(LightbarLink),
+            cv.Required(CONF_NUM_LEDS): cv.int_range(min=1, max=256),
+            cv.Optional(
+                CONF_SAVE_DELAY, default="30s"
+            ): cv.positive_time_period_milliseconds,
+        }
+    )
+    .extend(cv.COMPONENT_SCHEMA)
+    .extend(uart.UART_DEVICE_SCHEMA)
+)
+
+
+async def to_code(config):
+    var = cg.new_Pvariable(config[CONF_ID])
+    await cg.register_component(var, config)
+    await uart.register_uart_device(var, config)
+    cg.add(var.set_num_leds(config[CONF_NUM_LEDS]))
+    cg.add(var.set_save_delay(config[CONF_SAVE_DELAY]))

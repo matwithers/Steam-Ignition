@@ -23,6 +23,9 @@ substitutions:
   power_led_pin: GPIO34       # opto U3 on MB PWR LED, low = LED on. Input only, board pull-up.
   lightbar_pin: GPIO4         # ARGB data through U4 to J3
   lightbar_leds: "24"
+  usb_tx_pin: GPIO1           # UART0 TX, to the DevKit's USB-UART bridge (PC sees /dev/ttyUSB*)
+  usb_rx_pin: GPIO3           # UART0 RX
+  usb_baud: "115200"
   # Timing
   short_press_ms: "250"       # power on / sleep / wake
   long_press_ms: "6000"       # hardware force off
@@ -52,10 +55,28 @@ external_components:
   - source:
       type: local
       path: components
-    components: [controller_wake]
+    components: [controller_wake, lightbar_link]
 
+# The USB port (UART0) carries light bar settings from SteamOS, so logs are not sent there.
+# Read logs over Wi-Fi instead (Device Builder > Logs, or Home Assistant).
 logger:
   level: DEBUG
+  baud_rate: 0
+
+# Light bar settings from SteamOS (linux/c0m4t-lightbar.py on the PC), over the USB port.
+uart:
+  id: usb_uart
+  tx_pin: ${usb_tx_pin}
+  rx_pin: ${usb_rx_pin}
+  baud_rate: ${usb_baud}
+  rx_buffer_size: 512
+
+# Draws Steam's light bar effects on the board and remembers the last settings, so the bar
+# lights up the moment the PC powers on, before SteamOS has loaded.
+lightbar_link:
+  id: steamos_bar
+  uart_id: usb_uart
+  num_leds: ${lightbar_leds}
 
 # Encrypted, but with no key built in: Home Assistant gives each board its own key the first
 # time it connects (when you click Add). The key is kept in flash. Until then the board accepts
@@ -194,6 +215,21 @@ script:
       - delay: !lambda return ms;
       - switch.turn_off: power_sw
 
+  # When the PC is on and Light Bar Control is "SteamOS", show the frames SteamOS sends.
+  - id: steamos_lightbar
+    mode: restart
+    then:
+      - if:
+          condition:
+            lambda: |-
+              return id(pc_state).state == "On" &&
+                     id(lightbar_source).current_option() == "SteamOS";
+          then:
+            - light.turn_on:
+                id: lightbar
+                brightness: 100%
+                effect: "SteamOS"
+
   # Start listening for controllers after the guard time, so a controller that is still on
   # (or still reconnecting) when the PC goes off does not turn it straight back on.
   - id: arm_wake
@@ -315,8 +351,21 @@ text_sensor:
             - script.stop: arm_wake
             - script.stop: check_wake
             - controller_wake.stop: wake
+            - script.execute: steamos_lightbar
           else:
             - script.execute: arm_wake
+
+  - platform: template
+    id: steamos_bar_status
+    name: "SteamOS Light Bar"
+    icon: mdi:led-strip-variant
+    entity_category: diagnostic
+    update_interval: 10s
+    lambda: |-
+      if (!id(steamos_bar).has_state()) return std::string("Nothing from SteamOS yet");
+      auto age = id(steamos_bar).seconds_since_update();
+      return id(steamos_bar).describe() +
+             (age < 0 ? std::string(" (remembered)") : age > 10 ? std::string(" (PC not sending)") : std::string(""));
 
   - platform: template
     id: last_wake
@@ -470,6 +519,22 @@ number:
 # Light bar (basic for now; SteamOS control comes in phase 2).
 # Powered from SATA, so it is dark whenever the PC is off.
 
+# Who drives the light bar while the PC is on: SteamOS (frames over USB) or Home Assistant.
+select:
+  - platform: template
+    id: lightbar_source
+    name: "Light Bar Control"
+    icon: mdi:led-strip-variant
+    entity_category: config
+    optimistic: true
+    restore_value: true
+    options:
+      - "SteamOS"
+      - "Home Assistant"
+    initial_option: "SteamOS"
+    on_value:
+      - script.execute: steamos_lightbar
+
 light:
   - platform: esp32_rmt_led_strip
     id: lightbar
@@ -493,3 +558,10 @@ light:
           name: "Color Wipe"
       - addressable_twinkle:
           name: "Twinkle"
+      # What SteamOS asked for (or the last thing it asked for, while the PC boots). Selected
+      # automatically when the PC is on and Light Bar Control is "SteamOS". Brightness stays at
+      # 100% so colours match what Steam set.
+      - addressable_lambda:
+          name: "SteamOS"
+          update_interval: 20ms
+          lambda: id(steamos_bar).render(it);

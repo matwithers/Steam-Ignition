@@ -47,14 +47,16 @@ docs/
 firmware/                  ESPHome (phases 1 and 2)
   README.md                Install, Home Assistant setup, developer notes
   c0m4t-ignition.yaml      Core config (every board runs this)
-  c0m4t-ignition.factory.yaml  Core + local components + Improv + update checks; releases
+  c0m4t-ignition.factory.yaml  Core + local components + update checks; releases
   c0m4t-ignition.adopt.yaml    Core + components from GitHub; target of Device Builder "Take Control"
   components/              ESPHome external components (C++)
   reference/               Earlier configs kept for reference only. Never edit these.
 static/                    Install web page (GitHub Pages, ESP Web Tools)
 .github/workflows/         Release pipeline (esphome/workflows); see RELEASING.md
 linux/                     PC-side code for SteamOS (phase 2)
-  README.md                Plan for the light bar bridge
+  README.md                How the light bar bridge works, install, test
+  c0m4t-lightbar.py        The bridge (stdlib Python, systemd service, no kernel module)
+  reference/               Earlier scripts, reference only
 ```
 
 ## Hardware facts that code must respect
@@ -64,6 +66,8 @@ Full detail is in `docs/hardware.md`. The ones that bite:
 - MCU is the **original ESP32 (ESP32-D0WD, WROOM-32)**, not an S3/C3. It has **Classic BT
   (BR/EDR) and BLE**, but **no native USB**. The DevKit's USB port is a USB-UART bridge
   (CP2102 or CH340), so the PC sees it as `/dev/ttyUSB*`, which is wired to `UART0` (GPIO1/3).
+  UART0 carries the SteamOS light bar link, so the logger is off on UART0 (logs over Wi-Fi) and
+  there is no Improv serial.
 - **GPIO34-39 are input only and have no internal pull-ups or pull-downs.** GPIO34 (PWR LED
   sense) relies on the pull-up on the carrier board.
 - **Opening the serial port from the PC can reset the ESP32**: the DevKit's auto-reset circuit is
@@ -86,7 +90,7 @@ Full detail is in `docs/hardware.md`. The ones that bite:
 - Framework: **ESP-IDF** (`esp32.framework.type: esp-idf`). Not Arduino.
 - Keep every GPIO, timing and MAC address in `substitutions:` at the top of the YAML.
 - `firmware/c0m4t-ignition.yaml` is **one generic firmware for every board**: `name_add_mac_suffix`,
-  no Wi-Fi details (Improv serial + hotspot), API encryption with no built-in key (HA provisions
+  no Wi-Fi details (setup hotspot), API encryption with no built-in key (HA provisions
   a per-board key on Add, `provisioning: timeout: 30min`), so HA discovers each board and the user
   only picks a name and area. **Users never have to edit YAML**: they install from the web page
   and get updates in HA. Device Builder users can "Take Control", which writes a wrapper with
@@ -121,9 +125,9 @@ Always run at least `esphome config` after editing YAML, and `esphome compile` a
 
 - Target is **SteamOS 3.x** (Arch based, read-only root, `linux-neptune` kernel), but keep the
   code working on Bazzite / other Arch and Fedora based distros.
-- Kernel code is GPL-2.0, built with DKMS so it survives kernel updates. On SteamOS the root
-  filesystem is read only: installers must handle `steamos-readonly disable/enable`, and must
-  tell the user that a SteamOS update can remove packages installed outside `/home`.
+- **No kernel modules** if at all possible: rebuilding one after every SteamOS kernel update is
+  what we are avoiding. Install into `/etc` and `/var` (kept by SteamOS updates); never need
+  `steamos-readonly disable`.
 - Userspace daemon: Python 3 standard library only (no pip installs on SteamOS), run as a
   systemd service.
 - Never require OpenRGB.

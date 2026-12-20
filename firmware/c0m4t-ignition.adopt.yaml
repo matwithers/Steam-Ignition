@@ -16,4 +16,4 @@ external_components:
       ref: main
       path: firmware/components
     refresh: 1d
-    components: [controller_wake]
+    components: [controller_wake, lightbar_link]

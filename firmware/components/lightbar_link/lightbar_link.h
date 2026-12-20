@@ -5,6 +5,7 @@
 
 #include "esphome/components/light/addressable_light.h"
 #include "esphome/components/uart/uart.h"
+#include "esphome/core/automation.h"
 #include "esphome/core/component.h"
 #include "esphome/core/preferences.h"
 
@@ -43,6 +44,8 @@ class LightbarLink : public Component, public uart::UARTDevice {
   int32_t seconds_since_update() const;
   std::string describe() const;
 
+  void add_on_change_callback(std::function<void()> &&cb) { this->change_callbacks_.add(std::move(cb)); }
+
  protected:
   void handle_line_();
   void render_effect_(uint8_t effect, uint32_t elapsed, Color *out);
@@ -65,6 +68,14 @@ class LightbarLink : public Component, public uart::UARTDevice {
   bool line_overflow_{false};
 
   ESPPreferenceObject pref_;
+  CallbackManager<void()> change_callbacks_;
+};
+
+class SteamChangeTrigger : public Trigger<> {
+ public:
+  explicit SteamChangeTrigger(LightbarLink *parent) {
+    parent->add_on_change_callback([this]() { this->trigger(); });
+  }
 };
 
 }  // namespace esphome::lightbar_link

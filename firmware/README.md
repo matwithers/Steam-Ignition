@@ -20,7 +20,7 @@ Needs **ESPHome 2026.12 or newer**.
 | PC | switch | Turn on: presses power if the PC is off or asleep. Turn off: presses power once if it is on (the OS decides shut down or sleep). |
 | Power Button | button | Short press (250 ms) |
 | Light Bar | light | The ARGB bar, with effects. Only lights while the PC is on (it runs from SATA power). Effect **SteamOS** shows what Steam set (needs `linux/` on the PC). |
-| Light Bar Control | select (config) | **SteamOS**: the bar follows Steam whenever the PC is on, starting from the last settings it remembers. **Home Assistant**: leave the bar to HA |
+| Light Bar Control | select (config) | **SteamOS**: the bar follows Steam whenever the PC is on, starting from the last settings it remembers. You can still change it from HA, but the next change in Steam takes it back. **Home Assistant**: leave the bar to HA |
 | SteamOS Light Bar | diagnostic | What SteamOS last asked for, and whether the PC is still sending |
 | Firmware | update | New releases, one click to install |
 | Setup Status | text sensor | What still needs setting up, or Ready |

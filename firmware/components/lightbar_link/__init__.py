@@ -13,18 +13,23 @@ unchanged for a while, so flash is not worn out). Every two seconds the board al
 Use it from an addressable_lambda light effect:  id(steamos_bar).render(it);
 """
 
+from esphome import automation
 import esphome.codegen as cg
 from esphome.components import uart
 import esphome.config_validation as cv
-from esphome.const import CONF_ID, CONF_NUM_LEDS
+from esphome.const import CONF_ID, CONF_NUM_LEDS, CONF_TRIGGER_ID
 
 CODEOWNERS = ["@matwithers"]
 DEPENDENCIES = ["uart"]
 
 CONF_SAVE_DELAY = "save_delay"
+CONF_ON_STEAM_CHANGE = "on_steam_change"
 
 lightbar_link_ns = cg.esphome_ns.namespace("lightbar_link")
 LightbarLink = lightbar_link_ns.class_("LightbarLink", cg.Component, uart.UARTDevice)
+SteamChangeTrigger = lightbar_link_ns.class_(
+    "SteamChangeTrigger", automation.Trigger.template()
+)
 
 CONFIG_SCHEMA = (
     cv.Schema(
@@ -34,6 +39,10 @@ CONFIG_SCHEMA = (
             cv.Optional(
                 CONF_SAVE_DELAY, default="30s"
             ): cv.positive_time_period_milliseconds,
+            # Runs when SteamOS sends settings that differ from the current ones.
+            cv.Optional(CONF_ON_STEAM_CHANGE): automation.validate_automation(
+                {cv.GenerateID(CONF_TRIGGER_ID): cv.declare_id(SteamChangeTrigger)}
+            ),
         }
     )
     .extend(cv.COMPONENT_SCHEMA)
@@ -47,3 +56,6 @@ async def to_code(config):
     await uart.register_uart_device(var, config)
     cg.add(var.set_num_leds(config[CONF_NUM_LEDS]))
     cg.add(var.set_save_delay(config[CONF_SAVE_DELAY]))
+    for conf in config.get(CONF_ON_STEAM_CHANGE, []):
+        trigger = cg.new_Pvariable(conf[CONF_TRIGGER_ID], var)
+        await automation.build_automation(trigger, [], conf)

@@ -77,6 +77,17 @@ lightbar_link:
   id: steamos_bar
   uart_id: usb_uart
   num_leds: ${lightbar_leds}
+  # A change in Steam takes the bar back (for example after it was toggled in HA), as long as
+  # Light Bar Control is "SteamOS".
+  on_steam_change:
+    - if:
+        condition:
+          lambda: |-
+            return id(lightbar_source).current_option() == "SteamOS" &&
+                   !(id(lightbar).remote_values.is_on() &&
+                     id(lightbar).get_effect_name() == "SteamOS");
+        then:
+          - script.execute: steamos_lightbar
 
 # Encrypted, but with no key built in: Home Assistant gives each board its own key the first
 # time it connects (when you click Add). The key is kept in flash. Until then the board accepts

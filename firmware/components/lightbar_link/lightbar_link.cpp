@@ -141,6 +141,7 @@ void LightbarLink::handle_line_() {
     this->dirty_ = true;
     this->changed_ms_ = now;
     ESP_LOGD(TAG, "From SteamOS: %s", this->describe().c_str());
+    this->change_callbacks_.call();
   }
 }
 

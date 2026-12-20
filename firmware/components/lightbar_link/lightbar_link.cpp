@@ -54,6 +54,7 @@ void LightbarLink::loop() {
 
   uint8_t c;
   while (this->available() && this->read_byte(&c)) {
+    this->rx_bytes_++;
     if (c == '\n' || c == '\r') {
       if (!this->line_overflow_ && this->line_len_ > 0) {
         this->line_[this->line_len_] = 0;
@@ -99,17 +100,24 @@ static int hex_nibble(char c) {
 
 void LightbarLink::handle_line_() {
   // LB <enabled> <effect> <delay> <scale> <RRGGBB x 17>
-  if (strncmp(this->line_, "LB ", 3) != 0)
+  if (strncmp(this->line_, "LB ", 3) != 0) {
+    // Garbage usually means the PC's serial port is at the wrong speed.
+    this->lines_bad_++;
+    ESP_LOGW(TAG, "Unexpected data from PC (%zu bytes, starts 0x%02X)", this->line_len_,
+             static_cast<uint8_t>(this->line_[0]));
     return;
+  }
   char effect_name[16];
   unsigned enabled, delay, scale;
   char hex[SRC_LEDS * 6 + 2];
   if (sscanf(this->line_ + 3, "%u %15s %u %u %103s", &enabled, effect_name, &delay, &scale, hex) != 5) {
-    ESP_LOGW(TAG, "Bad line from PC");
+    this->lines_bad_++;
+    ESP_LOGW(TAG, "Bad line from PC (%zu chars)", this->line_len_);
     return;
   }
   if (strlen(hex) != SRC_LEDS * 6) {
-    ESP_LOGW(TAG, "Bad colour list from PC");
+    this->lines_bad_++;
+    ESP_LOGW(TAG, "Bad colour list from PC (%zu hex digits)", strlen(hex));
     return;
   }
   BarState s{};
@@ -124,6 +132,7 @@ void LightbarLink::handle_line_() {
   for (int i = 0; i < SRC_LEDS * 3; i++) {
     int hi = hex_nibble(hex[i * 2]), lo = hex_nibble(hex[i * 2 + 1]);
     if (hi < 0 || lo < 0) {
+      this->lines_bad_++;
       ESP_LOGW(TAG, "Bad colour list from PC");
       return;
     }
@@ -131,6 +140,8 @@ void LightbarLink::handle_line_() {
   }
 
   const uint32_t now = millis();
+  this->lines_ok_++;
+  ESP_LOGV(TAG, "Line from PC ok");
   this->last_line_ms_ = now;
   this->got_line_ = true;
   if (!this->have_state_ || memcmp(&s, &this->state_, sizeof(BarState)) != 0) {
@@ -143,6 +154,13 @@ void LightbarLink::handle_line_() {
     ESP_LOGD(TAG, "From SteamOS: %s", this->describe().c_str());
     this->change_callbacks_.call();
   }
+}
+
+std::string LightbarLink::link_stats() const {
+  char buf[64];
+  snprintf(buf, sizeof(buf), "rx %" PRIu32 " B, %" PRIu32 " ok, %" PRIu32 " bad", this->rx_bytes_,
+           this->lines_ok_, this->lines_bad_);
+  return buf;
 }
 
 int32_t LightbarLink::seconds_since_update() const {

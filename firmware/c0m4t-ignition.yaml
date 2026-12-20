@@ -390,6 +390,15 @@ text_sensor:
       return id(steamos_bar).describe() +
              (age < 0 ? std::string(" (remembered)") : age > 10 ? std::string(" (PC not sending)") : std::string(""));
 
+  # Troubleshooting the USB link from the PC: bytes received, good and bad lines.
+  - platform: template
+    id: usb_link_stats
+    name: "USB Link"
+    icon: mdi:usb
+    entity_category: diagnostic
+    update_interval: 5s
+    lambda: return id(steamos_bar).link_stats();
+
   - platform: template
     id: last_wake
     name: "Last Wake Controller"

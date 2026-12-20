@@ -43,6 +43,8 @@ class LightbarLink : public Component, public uart::UARTDevice {
   /// Seconds since the last line from the PC, or -1 if none since boot.
   int32_t seconds_since_update() const;
   std::string describe() const;
+  /// Counters for troubleshooting the USB link: "rx <bytes> B, <good> ok, <bad> bad".
+  std::string link_stats() const;
 
   void add_on_change_callback(std::function<void()> &&cb) { this->change_callbacks_.add(std::move(cb)); }
 
@@ -62,6 +64,10 @@ class LightbarLink : public Component, public uart::UARTDevice {
   bool got_line_{false};
   uint32_t effect_start_ms_{0};
   uint32_t last_hello_ms_{0};
+
+  uint32_t rx_bytes_{0};
+  uint32_t lines_ok_{0};
+  uint32_t lines_bad_{0};
 
   char line_[192];
   size_t line_len_{0};

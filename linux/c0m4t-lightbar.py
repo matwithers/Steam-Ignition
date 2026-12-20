@@ -278,6 +278,10 @@ def open_port(path):
         cc[termios.VMIN] = 0
         cc[termios.VTIME] = 0
         termios.tcsetattr(fd, termios.TCSANOW, [iflag, oflag, cflag, lflag, BAUD, BAUD, cc])
+        try:
+            fcntl.ioctl(fd, termios.TIOCEXCL)  # keep other programs from opening the port
+        except OSError:
+            pass
         bits = struct.pack("I", termios.TIOCM_DTR | termios.TIOCM_RTS)
         try:
             fcntl.ioctl(fd, termios.TIOCMBIC, bits)
@@ -313,6 +317,16 @@ def read_hello(fd, wait_s):
                         leds = _num(word[5:].decode(errors="ignore"), DEFAULT_TARGET_LEDS)
                 return max(1, min(256, leds))
     return None
+
+
+def port_settings_ok(fd):
+    """Other programs (modem probers and the like) may open the port and change its speed."""
+    try:
+        attrs = termios.tcgetattr(fd)
+    except termios.error:
+        return True
+    raw = (attrs[0] == 0 and attrs[1] == 0 and attrs[3] == 0)
+    return raw and attrs[4] == BAUD and attrs[5] == BAUD and not (attrs[2] & termios.PARENB)
 
 
 class Board:
@@ -354,6 +368,10 @@ class Board:
 
     def send(self, frame):
         try:
+            if not port_settings_ok(self.fd):
+                log(f"Settings of {self.port} were changed by another program; resetting them")
+                self.close()
+                self.fd = open_port(self.port)
             view = memoryview(frame)
             end = time.monotonic() + 1.0
             while view:

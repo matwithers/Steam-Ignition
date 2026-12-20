@@ -71,5 +71,6 @@ button output is off by default).
 ## Things to check on a real PC
 
 - ~~Does Steam show the light bar settings with the stand-in files?~~ Yes (Big Picture, Dec 2026).
-- Does Steam replace each file's contents when writing (normal), rather than writing into it?
+- ~~Does Steam replace each file's contents?~~ No: it writes C strings (`0 255 59\0`) over the old
+  contents without truncating, so the bridge reads up to the first NUL.
 - Does opening the port restart the board? (Watch Home Assistant's uptime when the service starts.)

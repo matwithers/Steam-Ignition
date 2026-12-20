@@ -151,11 +151,15 @@ def undo():
 # Reading what Steam wrote
 
 def _read(path):
+    """A value as Steam wrote it. Steam ends each value with a NUL byte (C string) and
+    does not always truncate the file, so stop at the first NUL or newline."""
     try:
-        with open(path) as f:
-            return f.readline().strip()
+        with open(path, "rb") as f:
+            data = f.read(256)
     except OSError:
         return ""
+    data = data.split(b"\x00", 1)[0].split(b"\n", 1)[0]
+    return data.decode("ascii", "replace").strip()
 
 
 def _num(text, default=0):

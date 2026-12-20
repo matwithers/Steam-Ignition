@@ -215,7 +215,8 @@ script:
       - delay: !lambda return ms;
       - switch.turn_off: power_sw
 
-  # When the PC is on and Light Bar Control is "SteamOS", show the frames SteamOS sends.
+  # When the PC turns on: with Light Bar Control "SteamOS", show what SteamOS sets; either way,
+  # make sure the freshly powered bar shows the current colours.
   - id: steamos_lightbar
     mode: restart
     then:
@@ -229,6 +230,17 @@ script:
                 id: lightbar
                 brightness: 100%
                 effect: "SteamOS"
+      # The bar only gets power (SATA 5 V) once the PC is on, and LEDs start dark. Animated
+      # effects redraw by themselves, but a plain colour from Home Assistant is only sent when
+      # it changes, so send the current colours again once the power is there.
+      - if:
+          condition:
+            lambda: return id(pc_state).state == "On";
+          then:
+            - delay: 1s
+            - lambda: static_cast<light::AddressableLight *>(id(lightbar).get_output())->schedule_show();
+            - delay: 3s
+            - lambda: static_cast<light::AddressableLight *>(id(lightbar).get_output())->schedule_show();
 
   # Start listening for controllers after the guard time, so a controller that is still on
   # (or still reconnecting) when the PC goes off does not turn it straight back on.

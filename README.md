@@ -88,6 +88,7 @@ Step by step: [firmware/README.md](firmware/README.md). Making a release: [RELEA
 - [x] Installer that needs no `steamos-readonly disable` and survives SteamOS updates
 - [x] Tested on the PC: Steam (Big Picture) writes colour changes to the stand-in files (`--watch`), with no kernel module loaded
 - [x] Whole chain tested on the PC: Steam's colours and effects show on the bar through the service and board
+- [x] Sleep and wake: the bar comes back almost straight away (bridge and board recover the USB link by themselves)
 - [ ] Test the bar remembering its state at power-on
 - [ ] Optional: the PC tells the board its Bluetooth address and paired controllers over the same link
 - [ ] Idea (Mat): HA setting for the bar's look at power-on, before Steam takes over: **restore previous** or **defined**, with colour, brightness and solid or breathing

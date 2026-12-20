@@ -24,6 +24,18 @@ void LightbarLink::setup() {
     this->saved_ = loaded;
     this->have_state_ = true;
     ESP_LOGI(TAG, "Restored last light bar: %s", this->describe().c_str());
+  } else {
+    // Nothing from SteamOS yet: start like a Steam Machine does, dim blue
+    // (the driver's multi_intensity_startup 0 0 255, brightness 0x38), so the bar is never
+    // dark while Home Assistant shows it as on.
+    this->state_.enabled = 1;
+    this->state_.effect = MANUAL;
+    this->state_.scale = 0x38;
+    for (auto &px : this->state_.rgb) {
+      px[0] = 0;
+      px[1] = 0;
+      px[2] = 255;
+    }
   }
   this->effect_start_ms_ = millis();
 }
@@ -223,7 +235,7 @@ void LightbarLink::render_effect_(uint8_t effect, uint32_t elapsed, Color *out) 
 
 void LightbarLink::render(light::AddressableLight &it) {
   const int count = it.size();
-  if (!this->have_state_ || !this->state_.enabled) {
+  if (!this->state_.enabled) {
     for (int i = 0; i < count; i++)
       it[i] = Color::BLACK;
     return;

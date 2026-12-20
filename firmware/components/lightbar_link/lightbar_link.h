@@ -36,7 +36,8 @@ class LightbarLink : public Component, public uart::UARTDevice {
   /// Draw the current SteamOS light bar into the strip. Call from an addressable_lambda.
   void render(light::AddressableLight &it);
 
-  /// True once settings have been received from SteamOS (now or before a restart).
+  /// True once settings have been received from SteamOS (now or before a restart). Until then
+  /// render() shows Steam's start-up look (dim blue).
   bool has_state() const { return this->have_state_; }
   /// Seconds since the last line from the PC, or -1 if none since boot.
   int32_t seconds_since_update() const;

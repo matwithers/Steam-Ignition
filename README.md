@@ -13,10 +13,10 @@ Home Assistant as an ESPHome device.
 
 | Feature | How | Status |
 |---|---|---|
-| PC state (on / asleep / off) in Home Assistant | Reads the motherboard PWR LED header through an optocoupler, blinking = asleep | Written, compiles. Needs hardware test |
-| Power on, sleep, wake, force off from Home Assistant | Pulses the motherboard PWR SW header through an optocoupler | Written, compiles. Needs hardware test |
+| PC state (on / asleep / off) in Home Assistant | Reads the motherboard PWR LED header through an optocoupler, blinking = asleep | Working on hardware (detects off/asleep for controller wake) |
+| Power on, sleep, wake, force off from Home Assistant | Pulses the motherboard PWR SW header through an optocoupler | Power press working on hardware; sleep and force off from HA not yet checked |
 | Case power button and power LED | Wired through the board in hardware, so they work even with the ESP32 off | Done (hardware) |
-| Wake on controller | While the PC is off or asleep the ESP32 takes the PC's Bluetooth address, so a paired controller that tries to reconnect reaches the ESP32 instead, which then presses power. Classic BT and BLE (Xbox). | Written, compiles. Needs hardware test |
+| Wake on controller | While the PC is off or asleep the ESP32 takes the PC's Bluetooth address, so a paired controller that tries to reconnect reaches the ESP32 instead, which then presses power. Classic BT and BLE (Xbox). | Working on hardware with two 8BitDo Ultimate 2C (Classic BT). BLE (Xbox) not yet tested |
 | Configure from Home Assistant | ESPHome entities for controller addresses, wake on/off, guard time | Written |
 | ARGB light bar | ESPHome addressable light on the ARGB header | Basic light with effects |
 | SteamOS controls the light bar like a real Steam Machine | Linux kernel module that provides the same `valve-leds` light bar Steam drives, and a service that forwards it to the board over USB | Phase 2 |
@@ -78,7 +78,8 @@ Step by step: [firmware/README.md](firmware/README.md). Making a release: [RELEA
 - [ ] **Before the first release, undo the dev-phase setup** in `firmware/c0m4t-ignition.yaml`: name back to `c0m4t-ignition` with `name_add_mac_suffix: true`, remove the `!secret` Wi-Fi, move `external_components` back out of the core into the factory file, delete the dummy `firmware/secrets.yaml` and its `.gitignore` exception
 - [ ] Make the repository public and do the first release ([RELEASING.md](RELEASING.md))
 - [x] Guard time after shutdown so a controller turning itself off does not turn the PC back on
-- [ ] Test all of the above on the real board, with a DualSense and an Xbox controller
+- [x] Hardware test: two 8BitDo Ultimate 2C controllers (Classic BT) wake the PC
+- [ ] Still to check on hardware: sleep and force off from HA, sleep detection, a BLE (Xbox) controller
 
 ### Phase 2: LED bar
 - [ ] Linux kernel module providing `/sys/class/leds/valve-leds[0..16]` (what Steam writes on a real Steam Machine)

@@ -3,8 +3,9 @@
 Lets SteamOS drive the C0M4T Ignition LED bar as if it were the light bar on Valve's Steam
 Machine. **No kernel module, no OpenRGB, nothing to rebuild after a SteamOS update.**
 
-> **Status: prototype, not yet tested on a PC.** The open question is whether Steam accepts
-> the stand-in light bar files (see "How it works"). Try `--watch` first.
+> **Status: prototype.** Tested on a real PC: with no kernel module loaded, Steam (Big Picture)
+> writes its light bar colour changes to the stand-in files and `--watch` prints them. The board
+> side (service + firmware + bar) is not tested yet.
 
 ## Files
 
@@ -69,9 +70,7 @@ button output is off by default).
 
 ## Things to check on a real PC
 
-- Does Steam show the light bar settings with the stand-in files, and do `--watch` lines appear?
-  If Steam looks the light bar up through udev rather than just the folder, it will not see it,
-  and we need another approach.
+- ~~Does Steam show the light bar settings with the stand-in files?~~ Yes (Big Picture, Dec 2026).
 - Does Steam replace each file's contents when writing (normal), rather than writing into it?
 - Does opening the port restart the board? (Watch Home Assistant's uptime when the service starts.)
 - Light bar LED count: the board says how many LEDs it drives (`lightbar_leds` in the firmware,

@@ -54,6 +54,7 @@ void LightbarLink::loop() {
 
   uint8_t c;
   while (this->available() && this->read_byte(&c)) {
+    this->recent_[this->rx_bytes_ % sizeof(this->recent_)] = c;
     this->rx_bytes_++;
     this->last_rx_ms_ = now;
     if (c == '\n' || c == '\r') {
@@ -171,10 +172,19 @@ void LightbarLink::handle_line_() {
 }
 
 std::string LightbarLink::link_stats() const {
-  char buf[96];
-  snprintf(buf, sizeof(buf), "rx %" PRIu32 " B, %" PRIu32 " ok, %" PRIu32 " bad, last %" PRIu32 " s ago, %" PRIu32
-           " restarts",
-           this->rx_bytes_, this->lines_ok_, this->lines_bad_, (millis() - this->last_rx_ms_) / 1000, this->reinits_);
+  char buf[160];
+  int n = snprintf(buf, sizeof(buf),
+                   "rx %" PRIu32 " B, %" PRIu32 " ok, %" PRIu32 " bad, last %" PRIu32 " s ago, %" PRIu32 " restarts, last bytes",
+                   this->rx_bytes_, this->lines_ok_, this->lines_bad_, (millis() - this->last_rx_ms_) / 1000,
+                   this->reinits_);
+  // Oldest first, as hex.
+  const size_t k = sizeof(this->recent_);
+  for (size_t i = 0; i < k && n > 0 && static_cast<size_t>(n) < sizeof(buf) - 4; i++) {
+    uint32_t idx = this->rx_bytes_ + i;
+    if (this->rx_bytes_ < k && idx < k)
+      continue;
+    n += snprintf(buf + n, sizeof(buf) - n, " %02X", this->recent_[idx % k]);
+  }
   return buf;
 }
 

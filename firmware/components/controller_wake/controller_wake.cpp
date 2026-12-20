@@ -110,13 +110,13 @@ size_t ControllerWake::set_controllers(const std::string &list) {
   auto flush = [&]() {
     if (token.empty())
       return;
-    BdAddr a;
+    BdAddr a{};
     if (parse_addr_(token, a)) {
       bool dup = false;
       for (const auto &p : parsed)
         dup |= p == a;
       if (!dup)
-        parsed.push_back(a);
+        parsed.emplace_back(a);
     } else {
       invalid++;
       ESP_LOGW(TAG, "Ignoring invalid controller address '%s'", token.c_str());

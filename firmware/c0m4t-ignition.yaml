@@ -3,7 +3,7 @@
 # Board: C0M4T Ignition Rev H with an ESP32 DevKit V1 (original ESP32).
 # Docs: ../docs/architecture.md and ../docs/hardware.md
 #
-# This is the core config, shared by every board. Users don't edit it or build it:
+# This is the core config, shared by every board. It is not built on its own. Users don't edit it:
 # releases are built from c0m4t-ignition.factory.yaml by GitHub Actions and installed from the
 # project's web page; Home Assistant then offers updates. See README.md.
 #  - Each board names itself c0m4t-ignition-XXXXXX (from its MAC), so several boards never clash.
@@ -44,11 +44,9 @@ esp32:
   framework:
     type: esp-idf
 
-external_components:
-  - source:
-      type: local
-      path: components
-    components: [controller_wake]
+# external_components is set by the file that includes this one:
+#   c0m4t-ignition.factory.yaml (releases, local folder) or
+#   c0m4t-ignition.adopt.yaml   (Device Builder "Take Control", fetched from GitHub).
 
 logger:
   level: DEBUG

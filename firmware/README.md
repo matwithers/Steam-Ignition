@@ -7,6 +7,7 @@ Needs **ESPHome 2026.12 or newer**.
 |---|---|
 | `c0m4t-ignition.yaml` | The firmware's core config |
 | `c0m4t-ignition.factory.yaml` | What releases are built from (core + Wi-Fi setup + updates) |
+| `c0m4t-ignition.adopt.yaml` | What the Device Builder uses after "Take Control" |
 | `components/controller_wake/` | External component: wakes the PC when a paired controller is switched on |
 | `reference/steam-machine-control.yaml` | First prototype config, kept unchanged for reference |
 
@@ -47,6 +48,16 @@ Needs **ESPHome 2026.12 or newer**.
 Every board runs the same firmware and names itself `c0m4t-ignition-XXXXXX` from its MAC, so
 you can have as many as you like in one house.
 
+### Using the ESPHome Device Builder instead (optional)
+If you'd rather manage the board in the Device Builder, the usual way with Wi-Fi from your
+secrets file, once it's on your network:
+1. Open the ESPHome Device Builder. The board shows as **Discovered**. Click **Take Control**.
+2. The Device Builder writes a short file for it: the board's name, `wifi: ssid: !secret wifi_ssid`
+   / `password: !secret wifi_password`, a new API key, and a link to this project on GitHub.
+   You don't need to copy any files.
+3. Install it once (over Wi-Fi). After that, the board is updated from the Device Builder, and
+   Home Assistant may ask for the new API key, which is in that file.
+
 ### Updates
 Each board checks GitHub every 6 hours. When there's a new release, Home Assistant shows a
 **Firmware** update for the device (and in **Settings > Updates**). Click **Install**.
@@ -68,8 +79,9 @@ Press the DevKit's **EN** button to restart the board.
 | File | What |
 |---|---|
 | `c0m4t-ignition.yaml` | Core config (everything the board does) |
-| `c0m4t-ignition.factory.yaml` | Core + Improv Wi-Fi setup + update checks. This is what releases are built from. |
-| `components/` | External components, used from the local folder |
+| `c0m4t-ignition.factory.yaml` | Core + local components + Improv Wi-Fi setup + update checks. Releases are built from this. |
+| `c0m4t-ignition.adopt.yaml` | Core + components from GitHub. What "Take Control" in the Device Builder pulls in. |
+| `components/` | External components |
 
 Build locally: `pip install "esphome>=2026.12"`, then `esphome run c0m4t-ignition.factory.yaml`.
 

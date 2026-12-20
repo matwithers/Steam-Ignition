@@ -42,7 +42,8 @@ docs/
 firmware/                  ESPHome (phases 1 and 2)
   README.md                Install, Home Assistant setup, developer notes
   c0m4t-ignition.yaml      Core config (every board runs this)
-  c0m4t-ignition.factory.yaml  Core + Improv + update checks; what releases are built from
+  c0m4t-ignition.factory.yaml  Core + local components + Improv + update checks; releases
+  c0m4t-ignition.adopt.yaml    Core + components from GitHub; target of Device Builder "Take Control"
   components/              ESPHome external components (C++)
   reference/               Earlier configs kept for reference only. Never edit these.
 static/                    Install web page (GitHub Pages, ESP Web Tools)
@@ -77,8 +78,10 @@ Full detail is in `docs/hardware.md`. The ones that bite:
 - `firmware/c0m4t-ignition.yaml` is **one generic firmware for every board**: `name_add_mac_suffix`,
   no Wi-Fi details (Improv serial + hotspot), API encryption with no built-in key (HA provisions
   a per-board key on Add, `provisioning: timeout: 30min`), so HA discovers each board and the user
-  only picks a name and area. **Users never edit YAML or use the Device Builder**: they install
-  from the web page and get updates in HA. Per-user settings are HA entities, nothing else.
+  only picks a name and area. **Users never have to edit YAML**: they install from the web page
+  and get updates in HA. Device Builder users can "Take Control", which writes a wrapper with
+  `!secret` Wi-Fi around `c0m4t-ignition.adopt.yaml`. The core file has no `external_components`;
+  the factory and adopt files each add their own (local vs GitHub). Per-user settings are HA entities, nothing else.
   Never commit `secrets.yaml`. MAC addresses of a user's PC and controllers are personal: don't hard-code them
   in committed configs; expose them as Home Assistant config entities (`text`) or substitutions
   with placeholder values.

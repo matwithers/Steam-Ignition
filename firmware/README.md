@@ -25,6 +25,7 @@ Needs **ESPHome 2026.12 or newer**.
 | Firmware | update | New releases, one click to install |
 | Setup Status | text sensor | What still needs setting up, or Ready |
 | Wake on Controller | switch (config) | Turn controller wake on or off |
+| Wake on BLE Controllers | switch (config) | Also listen for BLE controllers (Xbox Series and similar). On by default. If all your controllers are Classic Bluetooth (DualSense, 8BitDo, Switch Pro), you can switch it off so the radio only listens for Classic |
 | PC Bluetooth Address | text (config) | The PC's Bluetooth address, which the board takes on while the PC is off or asleep |
 | Controller 1 to 4 | text (config) | Up to 4 controllers allowed to wake the PC, one address per box. All empty = any controller paired with the PC |
 | Allow Last Seen Controller | button (config) | Puts the last controller that called the PC into the first empty slot |

@@ -113,6 +113,7 @@ up in Home Assistant with:
 | Power | button | Short press |
 | Force Off | button | Long press (config section) |
 | Wake on Controller | switch | Enable controller wake |
+| Wake on BLE Controllers | switch | Also scan BLE; off = Classic only (config) |
 | PC Bluetooth Address | text | Address to spoof (config) |
 | Controller 1-4 | text | Up to 4 allowed controllers (config) |
 | Allow Last Seen Controller | button | Adds the last controller seen to a free slot (config) |

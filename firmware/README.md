@@ -31,6 +31,7 @@ Needs **ESPHome 2026.12 or newer**.
 | Allow Last Seen Controller | button (config) | Puts the last controller that called the PC into the first empty slot |
 | Clear Controllers | button (config) | Empties all 4 slots |
 | Wake Guard Time | number (config) | Seconds to ignore controllers after the PC turns off (default 60) |
+| Light Bar LEDs | number (config) | How many LEDs the light bar has (default 28, up to 120). Steam's 17 zones and the HA effects stretch across them. Takes effect straight away and is kept across restarts |
 | Force Off | button (config) | 6 second press, hardware force off |
 | Debug Logging | switch (config) | More detail in the logs for controller wake, the light bar link and PC state. Off by default, kept across restarts. See [Debug logging](#debug-logging) |
 | Allowed Controllers | diagnostic | The list as the board understood it, and a warning if an address was mistyped |

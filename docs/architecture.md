@@ -118,6 +118,7 @@ up in Home Assistant with:
 | Controller 1-4 | text | Up to 4 allowed controllers (config) |
 | Allow Last Seen Controller | button | Adds the last controller seen to a free slot (config) |
 | Wake Guard Time | number | Seconds to ignore controllers after power off (config) |
+| Light Bar LEDs | number | LEDs on the bar, 1 to 120 (config). The strip is built for 120; only the first N are sent |
 | Debug Logging | switch | VERBOSE logs for controller wake, light bar link, PC state (config) |
 | Last Wake Controller | text_sensor | Diagnostic |
 | Light Bar | light | The ARGB bar, with effects |

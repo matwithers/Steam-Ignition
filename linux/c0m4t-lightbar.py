@@ -53,7 +53,7 @@ DEFAULT_TARGET_LEDS = 28                 # only for the log; the board knows its
 # USB-serial chips used on ESP32 DevKit V1 boards: CP2102 and CH340/CH341.
 USB_IDS = {("10c4", "ea60"), ("1a86", "7523"), ("1a86", "55d4")}
 BAUD = termios.B115200
-HELLO = b"C0M4T Ignition"                # the board sends "C0M4T Ignition leds=24" every 2 s
+HELLO = b"C0M4T Ignition"                # the board sends "C0M4T Ignition leds=28" every 2 s
 HELLO_WAIT_S = 3.0
 DEAF_S = 8.0                             # board's ok= count stuck this long: reopen the port
 

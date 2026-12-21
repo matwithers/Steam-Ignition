@@ -94,7 +94,7 @@ Step by step: [firmware/README.md](firmware/README.md). Making a release: [RELEA
 - [ ] Optional: the PC tells the board its Bluetooth address and paired controllers over the same link
 - [ ] Idea (Mat): HA setting for the bar's look at power-on, before Steam takes over: **restore previous** or **defined**, with colour, brightness and solid or breathing
 - [ ] Idea (Mat): more effects for when SteamOS control is off (**Light Bar Control: Home Assistant** already keeps the bar on whatever HA set)
-- [ ] Idea (Mat): set the light bar's LED count from HA (a number entity) instead of the YAML, for bars of other lengths. The strip driver's size is fixed at build time, so build for a maximum (e.g. 60) and only light the first N
+- [x] **Light Bar LEDs** number in HA (Mat's idea): set the bar's LED count (1 to 120) without editing the YAML, for bars of other lengths. The firmware is built for 120 and only drives the first N; Steam's 17 zones stretch across them
 
 ### Later ideas (not started)
 - [ ] **Status lights:** short bar animations for events: a pulse while the PC wakes from a controller, a flash when a controller is refused, red if the PC fails to boot

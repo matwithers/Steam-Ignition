@@ -10,6 +10,8 @@ The board draws the effect itself (rainbow, breath, patrol, ...), so it keeps go
 the PC is booting, and it remembers the last settings in flash (saved after they have been
 unchanged for a while, so flash is not worn out). Every two seconds the board also sends
 "C0M4T Ignition leds=<n>" so the daemon can find it among other USB-serial devices.
+num_leds is the starting count; set_num_leds() changes it at run time (the firmware calls it
+from the "Light Bar LEDs" number in Home Assistant).
 
 Use it from an addressable_lambda light effect:  id(steamos_bar).render(it);
 """

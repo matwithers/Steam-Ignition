@@ -19,7 +19,8 @@ substitutions:
   power_sw_pin: GPIO25        # opto U2 across MB PWR SW (needs JP1 + JP2 fitted)
   power_led_pin: GPIO34       # opto U3 on MB PWR LED, low = LED on. Input only, board pull-up.
   lightbar_pin: GPIO4         # ARGB data through U4 to J3
-  lightbar_leds: "28"
+  lightbar_leds: "28"         # starting LED count; change it in HA ("Light Bar LEDs")
+  lightbar_max_leds: "120"    # most LEDs the firmware can drive (the strip's buffer is this size)
   usb_tx_pin: GPIO1           # UART0 TX, to the DevKit's USB-UART bridge (PC sees /dev/ttyUSB*)
   usb_rx_pin: GPIO3           # UART0 RX
   usb_baud: "115200"
@@ -42,6 +43,7 @@ esphome:
         - lambda: |-
             id(wake).set_host_address(id(pc_bt_address).state);
         - script.execute: apply_controllers
+        - script.execute: apply_led_count
 
 esp32:
   board: esp32dev
@@ -69,7 +71,7 @@ uart:
 lightbar_link:
   id: steamos_bar
   uart_id: usb_uart
-  num_leds: ${lightbar_leds}
+  num_leds: ${lightbar_leds}   # replaced at boot by "Light Bar LEDs" in HA
   # A change in Steam takes the bar back (for example after it was toggled in HA), as long as
   # Light Bar Control is "SteamOS".
   on_steam_change:
@@ -283,6 +285,33 @@ script:
             - lambda: static_cast<light::AddressableLight *>(id(lightbar).get_output())->schedule_show();
             - delay: 3s
             - lambda: static_cast<light::AddressableLight *>(id(lightbar).get_output())->schedule_show();
+
+  # Use the LED count from "Light Bar LEDs". The strip is built for ${lightbar_max_leds} LEDs and
+  # only the first N are drawn and sent, so effects (and Steam's 17 zones) fit the real bar.
+  - id: apply_led_count
+    mode: queued
+    then:
+      - lambda: |-
+          auto *strip = id(lightbar_strip);
+          if (!strip->is_ready())
+            return;  // too early in boot; on_boot runs this again
+          const int n = std::max(1, std::min((int) lroundf(id(lightbar_led_count).state), ${lightbar_max_leds}));
+          const int old = strip->size();
+          if (n < old) {
+            // LEDs past the new end are no longer sent, so they would keep their last colour.
+            // Send one frame with them dark first. A full frame takes under 5 ms on the wire.
+            delay(6);
+            for (int i = n; i < old; i++)
+              (*strip)[i] = Color::BLACK;
+            strip->write_state(id(lightbar));
+          }
+          if (n != old) {
+            strip->set_num_leds(n);
+            strip->clear_effect_data();
+            strip->schedule_show();
+            ESP_LOGI("lightbar", "Light bar LEDs: %d", n);
+          }
+          id(steamos_bar).set_num_leds(n);  // reported to the PC in the hello line
 
   # Start listening for controllers after the guard time, so a controller that is still on
   # (or still reconnecting) when the PC goes off does not turn it straight back on.
@@ -592,6 +621,23 @@ number:
     restore_value: true
     mode: box
 
+  # Number of LEDs on the light bar, for bars of other lengths. Steam's 17 zones and the
+  # HA effects are stretched across this many LEDs.
+  - platform: template
+    id: lightbar_led_count
+    name: "Light Bar LEDs"
+    icon: mdi:led-strip-variant
+    entity_category: config
+    min_value: 1
+    max_value: ${lightbar_max_leds}
+    step: 1
+    initial_value: ${lightbar_leds}
+    optimistic: true
+    restore_value: true
+    mode: box
+    on_value:
+      - script.execute: apply_led_count
+
 # ---------------------------------------------------------------------------
 # Light bar (basic for now; SteamOS control comes in phase 2).
 # Powered from SATA, so it is dark whenever the PC is off.
@@ -615,9 +661,10 @@ select:
 light:
   - platform: esp32_rmt_led_strip
     id: lightbar
+    output_id: lightbar_strip
     name: "Light Bar"
     pin: ${lightbar_pin}
-    num_leds: ${lightbar_leds}
+    num_leds: ${lightbar_max_leds}  # buffer size; "Light Bar LEDs" sets how many are used
     chipset: WS2812
     channel_colors: GRB
     restore_mode: RESTORE_DEFAULT_OFF

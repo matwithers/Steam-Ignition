@@ -102,6 +102,7 @@ Step by step: [firmware/README.md](firmware/README.md). Making a release: [RELEA
 - [ ] **Wake from HA or voice:** a "wake and launch Big Picture" button, e.g. "Hey Google, turn on the Steam Machine"
 - [ ] **Stuck PC safety:** notice a PC with no USB link some time after power-on and offer a force restart from HA
 - [ ] **Linux bridge updates:** the board shows in HA when the bridge on the PC is out of date
+- [ ] **Debug switch in HA (Mat):** a "Debug" toggle that raises the log level (e.g. DEBUG/VERBOSE for controller wake and the light bar link) so more detail shows in the logs, off by default and restored after a restart
 
 ## Licence
 

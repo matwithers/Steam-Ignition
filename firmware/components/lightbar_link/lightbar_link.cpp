@@ -59,6 +59,7 @@ void LightbarLink::loop() {
       ESP_LOGD(TAG, "Data from the PC again (serial port restarted %" PRIu32 " times while it was quiet)",
                this->quiet_reinits_);
       this->quiet_reinits_ = 0;
+      this->resuming_ = true;
     }
     this->recent_[this->rx_bytes_ % sizeof(this->recent_)] = c;
     this->rx_bytes_++;
@@ -101,7 +102,9 @@ void LightbarLink::loop() {
   }
 
   // Save to flash only once the settings have stopped changing, and only if they differ.
-  if (this->dirty_ && now - this->changed_ms_ >= this->save_delay_ms_) {
+  // Read the clock again: handle_line_() above may have set changed_ms_ after `now`, and
+  // `now - changed_ms_` would then wrap round to a huge number and save straight away.
+  if (this->dirty_ && millis() - this->changed_ms_ >= this->save_delay_ms_) {
     this->dirty_ = false;
     if (memcmp(&this->state_, &this->saved_, sizeof(BarState)) != 0) {
       this->pref_.save(&this->state_);
@@ -123,7 +126,17 @@ static int hex_nibble(char c) {
 
 void LightbarLink::handle_line_() {
   // LB <enabled> <effect> <delay> <scale> <RRGGBB x 17>
+  // The first line after the link comes back may be cut short or start with noise from the
+  // PC opening its serial port (the USB-UART bridge powering up). That's expected, so only
+  // complain about bad lines after a good one.
+  const bool resuming = this->resuming_;
+  if (strncmp(this->line_, "LB ", 3) == 0)
+    this->resuming_ = false;
   if (strncmp(this->line_, "LB ", 3) != 0) {
+    if (resuming) {
+      ESP_LOGD(TAG, "Ignored %zu bytes of noise while the link to the PC started", this->line_len_);
+      return;
+    }
     // Garbage usually means the PC's serial port is at the wrong speed.
     this->lines_bad_++;
     ESP_LOGW(TAG, "Unexpected data from PC (%zu bytes, starts 0x%02X)", this->line_len_,

@@ -63,6 +63,7 @@ class LightbarLink : public Component, public uart::UARTDevice {
   uint32_t changed_ms_{0};
   uint32_t last_line_ms_{0};
   bool got_line_{false};
+  bool resuming_{true};  // no good line yet since boot or since the PC was last quiet
   uint32_t effect_start_ms_{0};
   uint32_t last_hello_ms_{0};
 

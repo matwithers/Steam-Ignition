@@ -55,6 +55,11 @@ void LightbarLink::loop() {
 
   uint8_t c;
   while (this->available() && this->read_byte(&c)) {
+    if (this->quiet_reinits_ > 0) {
+      ESP_LOGD(TAG, "Data from the PC again (serial port restarted %" PRIu32 " times while it was quiet)",
+               this->quiet_reinits_);
+      this->quiet_reinits_ = 0;
+    }
     this->recent_[this->rx_bytes_ % sizeof(this->recent_)] = c;
     this->rx_bytes_++;
     this->last_rx_ms_ = now;
@@ -78,7 +83,9 @@ void LightbarLink::loop() {
   if (now - this->last_rx_ms_ > 10000 && now - this->last_reinit_ms_ > 10000) {
     this->last_reinit_ms_ = now;
     this->reinits_++;
-    ESP_LOGD(TAG, "Nothing from the PC for 10 s; restarting the serial port");
+    // Normal while the PC is off, so only say it once per quiet spell.
+    if (this->quiet_reinits_++ == 0)
+      ESP_LOGD(TAG, "Nothing from the PC for 10 s; restarting the serial port every 10 s until it's back");
     this->parent_->load_settings(false);
     this->line_len_ = 0;
     this->line_overflow_ = false;

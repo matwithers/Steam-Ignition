@@ -71,6 +71,7 @@ class LightbarLink : public Component, public uart::UARTDevice {
   uint32_t last_rx_ms_{0};
   uint32_t last_reinit_ms_{0};
   uint32_t reinits_{0};
+  uint32_t quiet_reinits_{0};  // restarts since the PC last sent anything
   uint32_t lines_ok_{0};
   uint32_t lines_bad_{0};
 

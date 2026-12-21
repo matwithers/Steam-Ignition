@@ -404,11 +404,18 @@ text_sensor:
     icon: mdi:led-strip-variant
     entity_category: diagnostic
     update_interval: 10s
+    # The template sensors here only publish when the text changes, to keep the logs quiet.
     lambda: |-
-      if (!id(steamos_bar).has_state()) return std::string("Nothing from SteamOS yet (showing dim blue)");
-      auto age = id(steamos_bar).seconds_since_update();
-      return id(steamos_bar).describe() +
-             (age < 0 ? std::string(" (remembered)") : age > 10 ? std::string(" (PC not sending)") : std::string(""));
+      std::string s;
+      if (!id(steamos_bar).has_state()) {
+        s = "Nothing from SteamOS yet (showing dim blue)";
+      } else {
+        auto age = id(steamos_bar).seconds_since_update();
+        s = id(steamos_bar).describe() +
+            (age < 0 ? std::string(" (remembered)") : age > 10 ? std::string(" (PC not sending)") : std::string(""));
+      }
+      if (id(steamos_bar_status).has_state() && id(steamos_bar_status).state == s) return {};
+      return s;
 
   # Troubleshooting the USB link from the PC: bytes received, good and bad lines.
   - platform: template
@@ -417,7 +424,10 @@ text_sensor:
     icon: mdi:usb
     entity_category: diagnostic
     update_interval: 5s
-    lambda: return id(steamos_bar).link_stats();
+    # Only while the PC is on: when it's off the link is idle and only the "s ago" would change.
+    lambda: |-
+      if (id(pc_state).state != "On" && id(usb_link_stats).has_state()) return {};
+      return id(steamos_bar).link_stats();
 
   - platform: template
     id: last_wake
@@ -446,20 +456,21 @@ text_sensor:
     icon: mdi:clipboard-check-outline
     update_interval: 5s
     lambda: |-
-      if (id(pc_bt_address).state.empty())
-        return {"Needs PC Bluetooth address"};
-      if (!id(wake_enabled).state)
-        return {"Ready (controller wake off)"};
-      return {"Ready"};
+      std::string s = id(pc_bt_address).state.empty() ? "Needs PC Bluetooth address"
+                      : !id(wake_enabled).state    ? "Ready (controller wake off)"
+                                                   : "Ready";
+      if (id(setup_status).has_state() && id(setup_status).state == s) return {};
+      return s;
 
   - platform: template
+    id: wake_status
     name: "Controller Wake Status"
     entity_category: diagnostic
     update_interval: 2s
     lambda: |-
-      if (id(wake).is_spoofing()) return {"Listening as PC"};
-      if (id(wake).is_running()) return {"Listening (BLE only)"};
-      return {"Idle"};
+      std::string s = id(wake).is_spoofing() ? "Listening as PC" : id(wake).is_running() ? "Listening (BLE only)" : "Idle";
+      if (id(wake_status).has_state() && id(wake_status).state == s) return {};
+      return s;
 
 # ---------------------------------------------------------------------------
 # Controller wake

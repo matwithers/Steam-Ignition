@@ -63,6 +63,9 @@ static BdAddr addr_from_hci(const uint8_t *p) {
 
 void ControllerWake::setup() {
   global_instance = this;
+  // Starting the Bluetooth controller (esp_bt_controller_init/enable) blocks for about 0.3 s inside ESP-IDF.
+  // It only happens when the PC turns off or sleeps, so allow it rather than warn about it.
+  this->warn_if_blocking_over_ = 50;  // centiseconds: 500 ms
   esp_read_mac(this->own_bt_mac_.data(), ESP_MAC_BT);
   this->rx_queue_ = xQueueCreate(32, sizeof(RxEvent));
   if (this->rx_queue_ == nullptr) {

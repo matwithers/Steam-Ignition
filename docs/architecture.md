@@ -121,7 +121,7 @@ up in Home Assistant with:
 | Light Bar LEDs | number | LEDs on the bar, 1 to 120 (config). The strip is built for 120; only the first N are sent |
 | Debug Logging | switch | VERBOSE logs for controller wake, light bar link, PC state (config) |
 | Last Wake Controller | text_sensor | Diagnostic |
-| Light Bar | light | The ARGB bar, with effects |
+| Light Bar | light | The ARGB bar, with effects. Under SteamOS control it mirrors Steam's on/off, colour and brightness |
 
 ## 5. The LED bar (phase 2)
 
@@ -160,6 +160,12 @@ with earlier setups, so phase 2 stays entirely in user space:
    PC powers on, before SteamOS has loaded. The "SteamOS" light effect is switched on whenever the
    PC turns on and **Light Bar Control** is "SteamOS"; set it to "Home Assistant" to drive the bar
    from HA instead.
+5. **Mirror in HA:** under SteamOS control, each change from Steam (and each power-on) is copied
+   into the **Light Bar** light entity: off when Steam switches the bar off, Steam's brightness as
+   the light's brightness, and one colour that stands for the bar (the colour Steam's effects are
+   built from, or the average of the lit LEDs for per-LED colours; rainbow keeps the last colour).
+   `render()` leaves Steam's brightness out and lets the light apply it: ESPHome scales by
+   brightness before gamma correction, so the LEDs look exactly as before.
 
 ### The prototype's approach
 The prototype has a `steam_bar_composer` component driven by a Home Assistant action

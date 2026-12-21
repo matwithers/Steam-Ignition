@@ -19,7 +19,7 @@ Needs **ESPHome 2026.12 or newer**.
 | PC Power | binary sensor | On or not |
 | PC | switch | Turn on: presses power if the PC is off or asleep. Turn off: presses power once if it is on (the OS decides shut down or sleep). |
 | Power Button | button | Short press (250 ms) |
-| Light Bar | light | The ARGB bar, with effects. Only lights while the PC is on (it runs from SATA power). Effect **SteamOS** shows what Steam set (needs `linux/` on the PC). |
+| Light Bar | light | The ARGB bar, with effects. Only lights while the PC is on (it runs from SATA power). Effect **SteamOS** shows what Steam set (needs `linux/` on the PC); the entity then shows it too, see [The light bar in automations](#the-light-bar-in-automations). |
 | Light Bar Control | select (config) | **SteamOS**: the bar follows Steam whenever the PC is on, starting from the last settings it remembers. You can still change it from HA, but the next change in Steam takes it back. **Home Assistant**: leave the bar to HA |
 | SteamOS Light Bar | diagnostic | What SteamOS last asked for, and whether the PC is still sending |
 | Firmware | update | New releases, one click to install |
@@ -36,6 +36,43 @@ Needs **ESPHome 2026.12 or newer**.
 | Debug Logging | switch (config) | More detail in the logs for controller wake, the light bar link and PC state. Off by default, kept across restarts. See [Debug logging](#debug-logging) |
 | Allowed Controllers | diagnostic | The list as the board understood it, and a warning if an address was mistyped |
 | Power LED, Last Wake Controller, Last Bluetooth Device Seen, Controller Wake Status | diagnostic | For troubleshooting |
+
+### The light bar in automations
+
+With **Light Bar Control** on "SteamOS", the **Light Bar** entity mirrors what Steam set, so you can
+use it in automations like any other light:
+
+- **On/off:** off when Steam switches the bar off (or sets it to black), on when it is lit.
+- **Colour:** one colour that stands for the bar. For a single colour (or breath, patrol and so
+  on) that is Steam's colour; if Steam sets different colours along the bar, their average.
+  Rainbow has no one colour, so the entity keeps the last one.
+- **Brightness:** Steam's brightness setting.
+- **Effect:** "SteamOS".
+
+It updates whenever Steam changes something and when the PC turns on. While the PC is off the bar
+is dark (no SATA power) but the entity keeps its last look; check **PC Power** if that matters.
+Changing the light in HA still works, until the next change in Steam takes it back.
+
+Example: room lights follow the bar (replace the two entity ids with yours).
+
+```yaml
+automation:
+  - alias: Room lights follow the Steam Machine
+    triggers:
+      - trigger: state
+        entity_id: light.c0m4t_ignition_light_bar
+        attribute: rgb_color
+    conditions:
+      - condition: state
+        entity_id: light.c0m4t_ignition_light_bar
+        state: "on"
+    actions:
+      - action: light.turn_on
+        target:
+          entity_id: light.living_room
+        data:
+          rgb_color: "{{ state_attr('light.c0m4t_ignition_light_bar', 'rgb_color') }}"
+```
 
 ## Install (no YAML, no Device Builder)
 

@@ -95,11 +95,11 @@ Step by step: [firmware/README.md](firmware/README.md). Making a release: [RELEA
 - [ ] Idea (Mat): HA setting for the bar's look at power-on, before Steam takes over: **restore previous** or **defined**, with colour, brightness and solid or breathing
 - [ ] Idea (Mat): more effects for when SteamOS control is off (**Light Bar Control: Home Assistant** already keeps the bar on whatever HA set)
 - [x] **Light Bar LEDs** number in HA (Mat's idea): set the bar's LED count (1 to 120) without editing the YAML, for bars of other lengths. The firmware is built for 120 and only drives the first N; Steam's 17 zones stretch across them
+- [x] **Mirror the bar in HA:** with Light Bar Control "SteamOS", the **Light Bar** light in HA follows what Steam sets (on/off, colour, brightness), so automations (e.g. room lights matching the game) can follow it. Rainbow keeps the last colour, since it has no single one
 
 ### Later ideas (not started)
 - [ ] **Status lights:** short bar animations for events: a pulse while the PC wakes from a controller, a flash when a controller is refused, red if the PC fails to boot
 - [ ] **Scheduled night mode:** dim the bar or switch it off at set times from HA, even while Steam is in control
-- [ ] **Mirror the bar in HA:** show the bar's current colour as a light entity, so automations (e.g. room lights matching the game) can follow it
 - [ ] **Wake from HA or voice:** a "wake and launch Big Picture" button, e.g. "Hey Google, turn on the Steam Machine"
 - [ ] **Stuck PC safety:** notice a PC with no USB link some time after power-on and offer a force restart from HA
 - [ ] **Linux bridge updates:** the board shows in HA when the bridge on the PC is out of date

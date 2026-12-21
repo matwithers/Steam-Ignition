@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """lightbar_link: the SteamOS light bar, received over USB serial and drawn by the board.
 
 The PC daemon (linux/c0m4t-lightbar.py) sends Steam's light bar settings as one text line

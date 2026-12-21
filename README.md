@@ -105,6 +105,6 @@ Step by step: [firmware/README.md](firmware/README.md). Making a release: [RELEA
 
 ## Licence
 
-This project is licensed under the [GNU General Public License v3.0](LICENSE) (GPL-3.0). You are
+This project is licensed under the [GNU General Public License v3.0 or later](LICENSE) (GPL-3.0-or-later). You are
 free to use, study, change and share it. If you distribute a modified version or anything built
 on it, you must release that under GPL-3.0 too, with its source code.

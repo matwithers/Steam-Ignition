@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 # What a board becomes after "Take Control" in the ESPHome Device Builder.
 # The Device Builder writes a small file that includes this one from GitHub and adds the board's
 # name, Wi-Fi from your secrets and an API key. Users don't edit this file.

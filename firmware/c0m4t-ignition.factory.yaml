@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Factory firmware: what GitHub Actions builds for each release, and what the install page
 # flashes. It is the core config plus the bits only a ready-made firmware needs:
 # update checks so Home Assistant can offer new releases.

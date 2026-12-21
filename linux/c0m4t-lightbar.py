@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-3.0-or-later
 """C0M4T Ignition light bar bridge for SteamOS (no kernel module).
 
 On a real Steam Machine, Steam drives the front light bar by writing plain text files under

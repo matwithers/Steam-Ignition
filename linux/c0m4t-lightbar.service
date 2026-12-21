@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 [Unit]
 Description=C0M4T Ignition light bar bridge (Steam light bar -> board over USB)
 # Steam looks for the light bar when it starts, so be ready before the desktop/Game Mode.

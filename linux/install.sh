@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Install the C0M4T Ignition light bar bridge. Run from this folder:  sudo ./install.sh
 #
 # Nothing is built and nothing goes on SteamOS's read-only system partition: the script and

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """controller_wake: wake the PC when a paired game controller is switched on.
 
 While active, the ESP32 takes on the PC's Bluetooth address and listens with the raw

@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Remove the C0M4T Ignition light bar bridge:  sudo ./uninstall.sh
 set -uo pipefail
 if [[ $EUID -ne 0 ]]; then

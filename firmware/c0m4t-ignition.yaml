@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 # C0M4T Ignition - ESPHome firmware (phase 1: power, PC state, controller wake, basic light bar)
 #
 # Board: C0M4T Ignition Rev H with an ESP32 DevKit V1 (original ESP32).

@@ -307,11 +307,50 @@ void LightbarLink::render(light::AddressableLight &it) {
   }
   Color src[SRC_LEDS];
   this->render_effect_(this->state_.effect, millis() - this->effect_start_ms_, src);
-  const float k = this->state_.scale / 255.0f;
-  for (int i = 0; i < count; i++) {
-    const Color &c = src[i * SRC_LEDS / count];
-    it[i] = scaled(c.r, c.g, c.b, k);
+  // Steam's brightness is the light's brightness (see brightness()), applied by ESPHome
+  // together with gamma, exactly as scaling here would be.
+  for (int i = 0; i < count; i++)
+    it[i] = src[i * SRC_LEDS / count];
+}
+
+bool LightbarLink::main_color(Color &out) const {
+  const BarState &s = this->state_;
+  switch (s.effect) {
+    case RAINBOW:
+      return false;
+    case BREATH:
+    case PATROL:
+    case FACTORY:
+    case DEMO:
+      // Built from the first colour.
+      out = Color(s.rgb[0][0], s.rgb[0][1], s.rgb[0][2]);
+      return out.r || out.g || out.b;
+    default: {
+      // off, manual, normal: one colour per LED. Usually all the same; if not, average the lit ones.
+      uint32_t r = 0, g = 0, b = 0, lit = 0;
+      for (const auto &px : s.rgb) {
+        if (px[0] || px[1] || px[2]) {
+          r += px[0];
+          g += px[1];
+          b += px[2];
+          lit++;
+        }
+      }
+      if (lit == 0)
+        return false;
+      out = Color(r / lit, g / lit, b / lit);
+      return true;
+    }
   }
+}
+
+bool LightbarLink::is_lit() const {
+  if (!this->state_.enabled || this->state_.scale == 0)
+    return false;
+  if (this->state_.effect == RAINBOW)
+    return true;
+  Color c;
+  return this->main_color(c);
 }
 
 }  // namespace esphome::lightbar_link

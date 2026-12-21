@@ -72,17 +72,10 @@ lightbar_link:
   id: steamos_bar
   uart_id: usb_uart
   num_leds: ${lightbar_leds}   # replaced at boot by "Light Bar LEDs" in HA
-  # A change in Steam takes the bar back (for example after it was toggled in HA), as long as
-  # Light Bar Control is "SteamOS".
+  # A change in Steam shows in HA's Light Bar entity, and takes the bar back (for example after
+  # it was changed in HA), as long as Light Bar Control is "SteamOS".
   on_steam_change:
-    - if:
-        condition:
-          lambda: |-
-            return id(lightbar_source).current_option() == "SteamOS" &&
-                   !(id(lightbar).remote_values.is_on() &&
-                     id(lightbar).get_effect_name() == "SteamOS");
-        then:
-          - script.execute: steamos_lightbar
+    - script.execute: show_steamos
 
 # Encrypted, but with no key built in: Home Assistant gives each board its own key the first
 # time it connects (when you click Add). The key is kept in flash. Until then the board accepts
@@ -264,16 +257,7 @@ script:
   - id: steamos_lightbar
     mode: restart
     then:
-      - if:
-          condition:
-            lambda: |-
-              return id(pc_state).state == "On" &&
-                     id(lightbar_source).current_option() == "SteamOS";
-          then:
-            - light.turn_on:
-                id: lightbar
-                brightness: 100%
-                effect: "SteamOS"
+      - script.execute: show_steamos
       # The bar only gets power (SATA 5 V) once the PC is on, and LEDs start dark. Animated
       # effects redraw by themselves, but a plain colour from Home Assistant is only sent when
       # it changes, so send the current colours again once the power is there.
@@ -285,6 +269,36 @@ script:
             - lambda: static_cast<light::AddressableLight *>(id(lightbar).get_output())->schedule_show();
             - delay: 3s
             - lambda: static_cast<light::AddressableLight *>(id(lightbar).get_output())->schedule_show();
+
+  # With Light Bar Control "SteamOS" and the PC on: run the SteamOS effect and copy what Steam
+  # set into the Light Bar entity (on/off, colour, brightness), so HA shows what the bar shows
+  # and automations can follow it (for example room lights matching the game).
+  - id: show_steamos
+    mode: queued
+    max_runs: 3
+    then:
+      - if:
+          condition:
+            lambda: |-
+              return id(pc_state).state == "On" &&
+                     id(lightbar_source).current_option() == "SteamOS";
+          then:
+            - lambda: |-
+                auto *bar = id(steamos_bar);
+                auto call = id(lightbar).make_call();
+                call.set_transition_length(0);  // a transition would fight the effect
+                if (!bar->is_lit()) {
+                  call.set_state(false);
+                } else {
+                  call.set_state(true);
+                  call.set_effect("SteamOS");
+                  // Steam's brightness is applied by the light (render() leaves it out).
+                  call.set_brightness(bar->brightness());
+                  Color c;
+                  if (bar->main_color(c))  // rainbow keeps the last colour
+                    call.set_rgb(c.r / 255.0f, c.g / 255.0f, c.b / 255.0f);
+                }
+                call.perform();
 
   # Use the LED count from "Light Bar LEDs". The strip is built for ${lightbar_max_leds} LEDs and
   # only the first N are drawn and sent, so effects (and Steam's 17 zones) fit the real bar.
@@ -683,8 +697,8 @@ light:
       - addressable_twinkle:
           name: "Twinkle"
       # What SteamOS asked for (or the last thing it asked for, while the PC boots). Selected
-      # automatically when the PC is on and Light Bar Control is "SteamOS". Brightness stays at
-      # 100% so colours match what Steam set.
+      # automatically when the PC is on and Light Bar Control is "SteamOS"; the light's colour and
+      # brightness then mirror Steam's (script show_steamos). The brightness is Steam's brightness.
       - addressable_lambda:
           name: "SteamOS"
           update_interval: 20ms

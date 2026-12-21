@@ -36,7 +36,17 @@ class LightbarLink : public Component, public uart::UARTDevice {
   void set_save_delay(uint32_t ms) { this->save_delay_ms_ = ms; }
 
   /// Draw the current SteamOS light bar into the strip. Call from an addressable_lambda.
+  /// Steam's brightness is not applied here: set the light's brightness to brightness().
   void render(light::AddressableLight &it);
+
+  /// What the bar looks like, for showing it in Home Assistant.
+  /// False when Steam has the bar switched off (or all black, or at zero brightness).
+  bool is_lit() const;
+  /// Steam's brightness, 0-1.
+  float brightness() const { return this->state_.scale / 255.0f; }
+  /// One colour that stands for the bar: the colour its effects are built from, or for
+  /// per-LED colours the average of the lit ones. False for rainbow, which has no one colour.
+  bool main_color(Color &out) const;
 
   /// True once settings have been received from SteamOS (now or before a restart). Until then
   /// render() shows Steam's start-up look (dim blue).

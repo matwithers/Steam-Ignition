@@ -106,6 +106,17 @@ bool ControllerWake::set_host_address(const std::string &address) {
   return true;
 }
 
+void ControllerWake::set_ble_enabled(bool v) {
+  if (v == this->ble_enabled_)
+    return;
+  this->ble_enabled_ = v;
+  if (this->state_ == State::RUNNING) {
+    // The radio mode is chosen when the controller starts, so restart it.
+    ESP_LOGI(TAG, "BLE scanning %s, restarting radio", v ? "on" : "off");
+    this->stop_radio_();
+  }
+}
+
 size_t ControllerWake::set_controllers(const std::string &list) {
   std::vector<BdAddr> parsed;
   size_t invalid = 0;
@@ -201,8 +212,12 @@ void ControllerWake::loop() {
     const uint32_t now = millis();
     if (now - this->last_summary_ms_ >= SUMMARY_INTERVAL_MS) {
       this->last_summary_ms_ = now;
-      ESP_LOGV(TAG, "Still listening as %s: %" PRIu32 " BLE adverts heard, %" PRIu32 " from allowed or bonded devices",
-               this->spoofing_ ? "the PC" : "the board", this->adv_heard_.exchange(0), this->adv_kept_.exchange(0));
+      if (this->ble_enabled_) {
+        ESP_LOGV(TAG, "Still listening as %s: %" PRIu32 " BLE adverts heard, %" PRIu32 " from allowed or bonded devices",
+                 this->spoofing_ ? "the PC" : "the board", this->adv_heard_.exchange(0), this->adv_kept_.exchange(0));
+      } else {
+        ESP_LOGV(TAG, "Still listening as %s (Classic only)", this->spoofing_ ? "the PC" : "the board");
+      }
     }
   }
 }

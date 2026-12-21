@@ -41,10 +41,11 @@ class ControllerWake : public Component {
 
   // Build-time options
   void set_classic_enabled(bool v) { this->classic_enabled_ = v; }
-  void set_ble_enabled(bool v) { this->ble_enabled_ = v; }
   void set_cooldown(uint32_t ms) { this->cooldown_ms_ = ms; }
   void set_min_rssi(int v) { this->min_rssi_ = v; }
 
+  /// Scan for BLE controllers too. Can change at run time: restarts the radio if it is listening.
+  void set_ble_enabled(bool v);
   /// The PC's Bluetooth address ("AA:BB:CC:DD:EE:FF"). Empty clears it.
   /// Takes effect the next time listening starts. Returns false if it is not a valid address.
   bool set_host_address(const std::string &address);

@@ -161,6 +161,20 @@ switch:
           tag: debug
           format: "Debug logging off"
 
+  # Xbox Series and other BLE controllers advertise instead of calling the PC. Classic-only
+  # households (DualSense, 8BitDo, Switch Pro) can switch this off to keep the radio quieter.
+  - platform: template
+    id: ble_wake
+    name: "Wake on BLE Controllers"
+    icon: mdi:bluetooth-connect
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
+    entity_category: config
+    on_turn_on:
+      - lambda: id(wake).set_ble_enabled(true);
+    on_turn_off:
+      - lambda: id(wake).set_ble_enabled(false);
+
   - platform: template
     id: wake_enabled
     name: "Wake on Controller"

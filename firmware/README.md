@@ -21,6 +21,10 @@ Needs **ESPHome 2026.12 or newer**.
 | Power Button | button | Short press (250 ms) |
 | Light Bar | light | The ARGB bar, with effects. Only lights while the PC is on (it runs from SATA power). Effect **SteamOS** shows what Steam set (needs `linux/` on the PC); the entity then shows it too, see [The light bar in automations](#the-light-bar-in-automations). |
 | Light Bar Control | select (config) | **SteamOS**: the bar follows Steam whenever the PC is on, starting from the last settings it remembers. You can still change it from HA, but the next change in Steam takes it back. **Home Assistant**: leave the bar to HA |
+| Night Mode | select | Dims the light bar (or switches it off) whoever controls it, Steam included. **Off**, **Scheduled** (between Night Mode Start and End) or **On** (for your own HA automations). See [Night mode](#night-mode) |
+| Night Mode Active | binary sensor | On while night mode is dimming the bar |
+| Night Mode Start, Night Mode End | time (config) | When scheduled night mode starts and ends (default 22:00 to 07:00), in Home Assistant's time zone. Start after End means overnight; the same time means never |
+| Night Mode Brightness | number (config) | How bright the bar is at night, as a share of its normal brightness (default 30 %). 0 % switches it off |
 | SteamOS Light Bar | diagnostic | What SteamOS last asked for, and whether the PC is still sending |
 | Firmware | update | New releases, one click to install |
 | Setup Status | text sensor | What still needs setting up, or Ready |
@@ -52,6 +56,22 @@ use it in automations like any other light:
 It updates whenever Steam changes something and when the PC turns on. While the PC is off the bar
 is dark (no SATA power) but the entity keeps its last look; check **PC Power** if that matters.
 Changing the light in HA still works, until the next change in Steam takes it back.
+
+### Night mode
+
+**Night Mode** dims the light bar, or darkens it at **Night Mode Brightness** 0 %, without taking
+it away from Steam or HA: the bar keeps showing the same colours and effects, just dimmer, and
+goes back to normal when night mode ends. Changes fade over 2 seconds.
+
+- **Scheduled** follows **Night Mode Start** and **End**. The board gets the time from Home
+  Assistant, so it uses HA's time zone. Until the board has the time (just after it starts, before
+  HA connects), night mode stays as it was.
+- **On** and **Off** are for doing it yourself, for example an automation that sets **On** when
+  the room lights go out or when everyone is in bed.
+
+The **Light Bar** entity keeps showing the brightness that was asked for (Steam's, under SteamOS
+control), not the dimmed one, so automations that follow the bar are not thrown off at night.
+**Night Mode Active** says whether the bar is dimmed right now.
 
 Example: room lights follow the bar (replace the two entity ids with yours).
 

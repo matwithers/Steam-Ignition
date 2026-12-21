@@ -28,6 +28,7 @@ substitutions:
   short_press_ms: "250"       # power on / sleep / wake
   long_press_ms: "6000"       # hardware force off
   blink_window_ms: "3500"     # LED changes closer together than this = blinking = asleep
+  night_fade_ms: "2000"       # how long the light bar takes to fade into and out of night mode
 
 esphome:
   name: ${name}
@@ -44,6 +45,7 @@ esphome:
             id(wake).set_host_address(id(pc_bt_address).state);
         - script.execute: apply_controllers
         - script.execute: apply_led_count
+        - script.execute: apply_night_mode
 
 esp32:
   board: esp32dev
@@ -327,6 +329,60 @@ script:
           }
           id(steamos_bar).set_num_leds(n);  // reported to the PC in the hello line
 
+  # Night mode: work out whether it should be on now, then fade the light bar to the night
+  # brightness (or back to normal). It works on the bar's output, below the Light Bar entity, so
+  # it applies to whatever is shown (SteamOS or Home Assistant, any effect) and Steam can't undo
+  # it. The Light Bar entity keeps showing the brightness that was asked for.
+  - id: apply_night_mode
+    mode: queued
+    max_runs: 2
+    then:
+      - lambda: |-
+          const std::string mode = id(night_mode).current_option();
+          bool active = id(night_active).has_state() && id(night_active).state;
+          if (mode == "On") {
+            active = true;
+          } else if (mode == "Scheduled") {
+            auto now = id(ha_time).now();
+            if (now.is_valid()) {  // until the clock is set from HA, stay as we are
+              const int t = now.hour * 60 + now.minute;
+              const int from = id(night_start).hour * 60 + id(night_start).minute;
+              const int to = id(night_end).hour * 60 + id(night_end).minute;
+              // Same start and end: never. Start after end (22:00 to 07:00): over midnight.
+              active = from < to ? (t >= from && t < to) : from > to ? (t >= from || t < to) : false;
+            }
+          } else {
+            active = false;
+          }
+          if (!id(night_active).has_state() || id(night_active).state != active) {
+            ESP_LOGI("night", "Night mode %s", active ? "on" : "off");
+            id(night_active).publish_state(active);
+          }
+      - script.execute: night_fade
+
+  # Fade the light bar's output to the night mode target. Animated effects pick each step up as
+  # they draw; plain colours are redrawn by schedule_show().
+  - id: night_fade
+    mode: restart
+    then:
+      - lambda: id(night_scale_from) = id(night_scale);
+      - repeat:
+          count: 20
+          then:
+            - lambda: |-
+                const float target = id(night_active).state ? id(night_brightness).state / 100.0f : 1.0f;
+                if (fabsf(id(night_scale) - target) < 0.001f)
+                  return;
+                const float step = (target - id(night_scale_from)) / 20.0f;
+                float s = id(night_scale) + step;
+                if ((step > 0 && s > target) || (step < 0 && s < target) || fabsf(step) < 0.001f)
+                  s = target;
+                id(night_scale) = s;
+                auto *strip = id(lightbar_strip);
+                strip->set_correction(s, s, s);
+                strip->schedule_show();
+            - delay: !lambda "return ${night_fade_ms} / 20;"
+
   # Start listening for controllers after the guard time, so a controller that is still on
   # (or still reconnecting) when the PC goes off does not turn it straight back on.
   - id: arm_wake
@@ -382,6 +438,13 @@ globals:
     initial_value: "0"
   - id: last_seen_address
     type: std::string
+  # Night mode: how bright the light bar is drawn (1 = normal), and where a fade started.
+  - id: night_scale
+    type: float
+    initial_value: "1.0"
+  - id: night_scale_from
+    type: float
+    initial_value: "1.0"
 
 binary_sensor:
   - platform: gpio
@@ -409,7 +472,19 @@ binary_sensor:
     device_class: power
     lambda: return id(pc_state).state == "On";
 
+  # On while night mode is dimming (or darkening) the light bar.
+  - platform: template
+    id: night_active
+    name: "Night Mode Active"
+    icon: mdi:weather-night
+
 interval:
+  # Night mode follows the clock, so check the schedule now and then. It only changes anything
+  # when night mode starts or ends.
+  - interval: 15s
+    then:
+      - script.execute: apply_night_mode
+
   - interval: 250ms
     then:
       - lambda: |-
@@ -652,6 +727,24 @@ number:
     on_value:
       - script.execute: apply_led_count
 
+  # How bright the light bar is in night mode, as a share of its normal brightness.
+  # 0 switches it off.
+  - platform: template
+    id: night_brightness
+    name: "Night Mode Brightness"
+    icon: mdi:brightness-4
+    entity_category: config
+    unit_of_measurement: "%"
+    min_value: 0
+    max_value: 100
+    step: 5
+    initial_value: 30
+    optimistic: true
+    restore_value: true
+    mode: slider
+    on_value:
+      - script.execute: night_fade
+
 # ---------------------------------------------------------------------------
 # Light bar (basic for now; SteamOS control comes in phase 2).
 # Powered from SATA, so it is dark whenever the PC is off.
@@ -671,6 +764,55 @@ select:
     initial_option: "SteamOS"
     on_value:
       - script.execute: steamos_lightbar
+
+  # Night mode dims the light bar (or switches it off, at 0 % brightness), whoever controls it.
+  # "Scheduled" uses Night Mode Start and End; "On" and "Off" are for HA automations or by hand.
+  - platform: template
+    id: night_mode
+    name: "Night Mode"
+    icon: mdi:weather-night
+    optimistic: true
+    restore_value: true
+    options:
+      - "Off"
+      - "Scheduled"
+      - "On"
+    initial_option: "Off"
+    on_value:
+      - script.execute: apply_night_mode
+
+# Night mode times, in Home Assistant's time zone. Start after End means overnight.
+datetime:
+  - platform: template
+    id: night_start
+    type: time
+    name: "Night Mode Start"
+    icon: mdi:weather-night
+    entity_category: config
+    optimistic: true
+    restore_value: true
+    initial_value: "22:00"
+    on_value:
+      - script.execute: apply_night_mode
+
+  - platform: template
+    id: night_end
+    type: time
+    name: "Night Mode End"
+    icon: mdi:weather-sunny
+    entity_category: config
+    optimistic: true
+    restore_value: true
+    initial_value: "07:00"
+    on_value:
+      - script.execute: apply_night_mode
+
+# The clock for night mode, set from Home Assistant (time zone included).
+time:
+  - platform: homeassistant
+    id: ha_time
+    on_time_sync:
+      - script.execute: apply_night_mode
 
 light:
   - platform: esp32_rmt_led_strip

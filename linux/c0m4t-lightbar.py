@@ -42,6 +42,11 @@ import time
 # ---------------------------------------------------------------------------------------------
 # Settings
 
+# Bump this whenever the bridge changes in a way users should install. It is sent to the board
+# with every message; the firmware is built with the same number (read from this file), so
+# Home Assistant can show "Light Bar Bridge: Out of date" when the PC has an older copy.
+BRIDGE_VERSION = 2
+
 LEDS_DIR = "/sys/class/leds"
 STAGE_DIR = "/run/c0m4t-ignition/leds"   # tmpfs copy that is mounted over LEDS_DIR
 SRC_LEDS = 17                            # Steam's light bar has 17 RGB LEDs
@@ -53,7 +58,7 @@ DEFAULT_TARGET_LEDS = 28                 # only for the log; the board knows its
 # USB-serial chips used on ESP32 DevKit V1 boards: CP2102 and CH340/CH341.
 USB_IDS = {("10c4", "ea60"), ("1a86", "7523"), ("1a86", "55d4")}
 BAUD = termios.B115200
-HELLO = b"C0M4T Ignition"                # the board sends "C0M4T Ignition leds=28" every 2 s
+HELLO = b"C0M4T Ignition"                # the board sends "C0M4T Ignition leds=28 ..." every 2 s
 HELLO_WAIT_S = 3.0
 DEAF_S = 8.0                             # board's ok= count stuck this long: reopen the port
 
@@ -240,8 +245,9 @@ def state_line(state):
     """One text line with Steam's settings. The board draws the effect itself and remembers
     it, so the bar comes back straight away the next time the PC powers on."""
     colours = "".join("{:02X}{:02X}{:02X}".format(*p) for p in state.pixels)
+    # v= is the bridge version; firmware that doesn't know it ignores it.
     return (f"LB {int(state.enabled)} {state.effect} {state.delay} "
-            f"{state.brightness_scale} {colours}\n").encode("ascii")
+            f"{state.brightness_scale} {colours} v={BRIDGE_VERSION}\n").encode("ascii")
 
 
 # ---------------------------------------------------------------------------------------------
@@ -348,6 +354,7 @@ class Board:
         self.rxbuf = b""
         self.ok_count = None          # the board's count of messages it understood
         self.ok_changed = 0.0
+        self.board_bridge = None      # bridge version the board's firmware was built with
 
     def connected(self):
         return self.fd is not None
@@ -368,7 +375,8 @@ class Board:
                 continue
             self.fd, self.port, self.leds = fd, port, leds
             self.rxbuf, self.ok_count, self.ok_changed = b"", None, time.monotonic()
-            log(f"Found C0M4T Ignition on {port} ({leds} LEDs)")
+            self.board_bridge = None
+            log(f"Found C0M4T Ignition on {port} ({leds} LEDs, bridge version {BRIDGE_VERSION})")
             return True
         return False
 
@@ -392,6 +400,22 @@ class Board:
                     count = _num(word[3:].decode(errors="ignore"), -1)
                     if count != self.ok_count:
                         self.ok_count, self.ok_changed = count, time.monotonic()
+                elif word.startswith(b"bridge="):
+                    self.check_version(_num(word[7:].decode(errors="ignore"), 0))
+
+    def check_version(self, latest):
+        """Say once (per connection) if this bridge and the board's firmware don't match."""
+        if latest == self.board_bridge:
+            return
+        self.board_bridge = latest
+        if latest > BRIDGE_VERSION:
+            log(f"This bridge is version {BRIDGE_VERSION}, but the board's firmware expects "
+                f"version {latest}. Update it: pull the repo and run sudo ./install.sh in linux/")
+        elif latest < BRIDGE_VERSION:
+            log(f"This bridge is version {BRIDGE_VERSION}, newer than the board's firmware "
+                f"(version {latest}). Update the board's firmware.")
+        else:
+            log(f"Bridge version {BRIDGE_VERSION} matches the board's firmware")
 
     def deaf(self):
         """True if the board says it has stopped understanding us."""

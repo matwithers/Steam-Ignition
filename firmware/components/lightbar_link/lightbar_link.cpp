@@ -46,8 +46,9 @@ void LightbarLink::dump_config() {
                 "Light bar link:\n"
                 "  LEDs: %d\n"
                 "  Save after: %" PRIu32 " ms unchanged\n"
+                "  Bridge version: %d\n"
                 "  Remembered state: %s",
-                this->num_leds_, this->save_delay_ms_, this->have_state_ ? "yes" : "no");
+                this->num_leds_, this->save_delay_ms_, this->bridge_version_, this->have_state_ ? "yes" : "no");
 }
 
 void LightbarLink::loop() {
@@ -95,9 +96,11 @@ void LightbarLink::loop() {
   // Let the PC find us among other USB-serial devices.
   if (now - this->last_hello_ms_ >= HELLO_INTERVAL_MS) {
     this->last_hello_ms_ = now;
-    char hello[64];
+    char hello[80];
     // ok= tells the PC how many of its messages arrived, so it can notice when they stop.
-    snprintf(hello, sizeof(hello), "C0M4T Ignition leds=%d ok=%" PRIu32 "\n", this->num_leds_, this->lines_ok_);
+    // bridge= is the bridge version this firmware goes with, so the bridge can say it's old.
+    snprintf(hello, sizeof(hello), "C0M4T Ignition leds=%d ok=%" PRIu32 " bridge=%d\n", this->num_leds_,
+             this->lines_ok_, this->bridge_version_);
     this->write_str(hello);
   }
 
@@ -175,6 +178,27 @@ void LightbarLink::handle_line_() {
     s.rgb[i / 3][i % 3] = static_cast<uint8_t>(hi * 16 + lo);
   }
 
+  // v=<n> after the colours: the bridge's version. Bridges from before it was sent are v1.
+  int pc_version = 1;
+  const char *v = strstr(this->line_ + 3, " v=");
+  if (v != nullptr) {
+    int parsed = atoi(v + 3);
+    if (parsed > 0)
+      pc_version = parsed;
+  }
+  if (pc_version != this->pc_bridge_version_) {
+    this->pc_bridge_version_ = pc_version;
+    if (pc_version < this->bridge_version_) {
+      ESP_LOGW(TAG, "The light bar bridge on the PC is out of date (v%d, this firmware goes with v%d)", pc_version,
+               this->bridge_version_);
+    } else if (pc_version > this->bridge_version_) {
+      ESP_LOGW(TAG, "The light bar bridge on the PC (v%d) is newer than this firmware (v%d): update the board",
+               pc_version, this->bridge_version_);
+    } else {
+      ESP_LOGI(TAG, "Light bar bridge on the PC is v%d, as expected", pc_version);
+    }
+  }
+
   const uint32_t now = millis();
   this->lines_ok_++;
   ESP_LOGV(TAG, "Line %" PRIu32 " from PC: %s", this->lines_ok_, this->line_);
@@ -205,6 +229,21 @@ std::string LightbarLink::link_stats() const {
     if (this->rx_bytes_ < k && idx < k)
       continue;
     n += snprintf(buf + n, sizeof(buf) - n, " %02X", this->recent_[idx % k]);
+  }
+  return buf;
+}
+
+std::string LightbarLink::bridge_status() const {
+  char buf[96];
+  const int pc = this->pc_bridge_version_, latest = this->bridge_version_;
+  if (pc < 0) {
+    snprintf(buf, sizeof(buf), "Not heard from yet (expects v%d)", latest);
+  } else if (pc < latest) {
+    snprintf(buf, sizeof(buf), "Out of date (v%d, latest v%d)", pc, latest);
+  } else if (pc > latest) {
+    snprintf(buf, sizeof(buf), "Newer than the firmware (v%d, firmware v%d)", pc, latest);
+  } else {
+    snprintf(buf, sizeof(buf), "Up to date (v%d)", pc);
   }
   return buf;
 }

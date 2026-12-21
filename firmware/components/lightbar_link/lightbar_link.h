@@ -34,6 +34,7 @@ class LightbarLink : public Component, public uart::UARTDevice {
 
   void set_num_leds(int n) { this->num_leds_ = n; }
   void set_save_delay(uint32_t ms) { this->save_delay_ms_ = ms; }
+  void set_bridge_version(int v) { this->bridge_version_ = v; }
 
   /// Draw the current SteamOS light bar into the strip. Call from an addressable_lambda.
   /// Steam's brightness is not applied here: set the light's brightness to brightness().
@@ -54,6 +55,15 @@ class LightbarLink : public Component, public uart::UARTDevice {
   /// Seconds since the last line from the PC, or -1 if none since boot.
   int32_t seconds_since_update() const;
   std::string describe() const;
+  /// The light bar bridge version this firmware goes with (BRIDGE_VERSION in the bridge).
+  int bridge_version() const { return this->bridge_version_; }
+  /// Version of the bridge on the PC, from its last good line: 1 for bridges from before
+  /// versions were sent, -1 if nothing has arrived since boot.
+  int pc_bridge_version() const { return this->pc_bridge_version_; }
+  /// True when the PC's bridge is known to be older than bridge_version().
+  bool bridge_outdated() const { return this->pc_bridge_version_ > 0 && this->pc_bridge_version_ < this->bridge_version_; }
+  /// "Up to date (v2)", "Out of date (v1, latest v2)" and so on, for Home Assistant.
+  std::string bridge_status() const;
   /// Counters for troubleshooting the USB link: "rx <bytes> B, <good> ok, <bad> bad".
   std::string link_stats() const;
 
@@ -64,6 +74,8 @@ class LightbarLink : public Component, public uart::UARTDevice {
   void render_effect_(uint8_t effect, uint32_t elapsed, Color *out);
 
   int num_leds_{24};
+  int bridge_version_{1};
+  int pc_bridge_version_{-1};
   uint32_t save_delay_ms_{30000};
 
   BarState state_{};

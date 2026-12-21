@@ -26,6 +26,8 @@ Needs **ESPHome 2026.12 or newer**.
 | Night Mode Start, Night Mode End | time (config) | When scheduled night mode starts and ends (default 22:00 to 07:00), in Home Assistant's time zone. Start after End means overnight; the same time means never |
 | Night Mode Brightness | number (config) | How bright the bar is at night, as a share of its normal brightness (default 30 %). 0 % switches it off |
 | SteamOS Light Bar | diagnostic | What SteamOS last asked for, and whether the PC is still sending |
+| Light Bar Bridge Update | binary sensor (update) | On when the light bar bridge on the PC (`linux/`) is older than the one this firmware goes with. See [Updates](#updates) |
+| Light Bar Bridge | diagnostic | The bridge's version on the PC: Up to date (v2), Out of date (v1, latest v2), Newer than the firmware, or Not heard from yet |
 | Firmware | update | New releases, one click to install |
 | Setup Status | text sensor | What still needs setting up, or Ready |
 | Wake on Controller | switch (config) | Turn controller wake on or off |
@@ -127,6 +129,13 @@ secrets file, once it's on your network:
 ### Updates
 Each board checks GitHub every 6 hours. When there's a new release, Home Assistant shows a
 **Firmware** update for the device (and in **Settings > Updates**). Click **Install**.
+
+The light bar bridge on the PC is updated separately. Each firmware knows which bridge version it
+goes with, and the bridge reports its version with every message, so after a firmware update
+**Light Bar Bridge Update** turns on if the PC needs the newer bridge. To update it, on the PC:
+pull this repository (or download it again) and run `sudo ./install.sh` in `linux/`. The sensor
+turns off within a few seconds of the new bridge starting. It keeps its last answer while the PC
+is off. If **Light Bar Bridge** says "Newer than the firmware", update the board instead.
 
 ### Encryption key (automatic)
 The firmware has API encryption on but no key built in. When you click **Add**, Home Assistant

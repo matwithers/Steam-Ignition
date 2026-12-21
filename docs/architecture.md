@@ -123,6 +123,8 @@ up in Home Assistant with:
 | Night Mode Start, End | datetime (time) | Schedule, in HA's time zone (config) |
 | Night Mode Brightness | number | Bar brightness at night, 0 to 100 % of normal; 0 = off (config) |
 | Night Mode Active | binary_sensor | Whether the bar is dimmed now |
+| Light Bar Bridge Update | binary_sensor (update) | The PC's light bar bridge is older than this firmware's |
+| Light Bar Bridge | text_sensor | Bridge version on the PC compared with the firmware's (diagnostic) |
 | Debug Logging | switch | VERBOSE logs for controller wake, light bar link, PC state (config) |
 | Last Wake Controller | text_sensor | Diagnostic |
 | Light Bar | light | The ARGB bar, with effects. Under SteamOS control it mirrors Steam's on/off, colour and brightness |

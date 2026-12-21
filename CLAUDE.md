@@ -118,6 +118,10 @@ Always run at least `esphome config` after editing YAML, and `esphome compile` a
 
 ## Linux conventions (phase 2)
 
+- When you change `linux/c0m4t-lightbar.py` in a way users should install, bump `BRIDGE_VERSION`
+  in it. The firmware reads that number at build time, so HA then shows "Light Bar Bridge
+  Update" on PCs with the older bridge. No firmware edit needed.
+
 - Target is **SteamOS 3.x** (Arch based, read-only root, `linux-neptune` kernel), but keep the
   code working on Bazzite / other Arch and Fedora based distros.
 - **No kernel modules** if at all possible: rebuilding one after every SteamOS kernel update is

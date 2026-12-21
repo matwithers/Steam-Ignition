@@ -36,6 +36,10 @@ sudo ./install.sh
 
 Then restart the PC. Logs: `journalctl -u c0m4t-lightbar -f`. Remove with `sudo ./uninstall.sh`.
 
+To update, pull this repository again and run `sudo ./install.sh` again. Home Assistant tells you
+when it's needed: **Light Bar Bridge Update** turns on when the board's firmware goes with a
+newer bridge than the one on the PC. The log says the same when the bridge finds the board.
+
 On SteamOS both folders survive updates: `/etc` and `/var` are kept, only the read-only system
 partition is replaced. Nothing needs `steamos-readonly disable`.
 
@@ -57,7 +61,9 @@ partition is replaced. Nothing needs `steamos-readonly disable`.
    board's hello line, `C0M4T Ignition leds=<n>`, every 2 seconds. If the board goes away
    (reflash, unplug) it searches again every 5 seconds.
 4. **Sending.** On every change, and every 2 seconds anyway, it sends one line:
-   `LB <enabled 0|1> <effect> <delay 0-20> <brightness_scale 0-255> <17 colours as RRGGBB>`.
+   `LB <enabled 0|1> <effect> <delay 0-20> <brightness_scale 0-255> <17 colours as RRGGBB> v=<n>`.
+   `v=` is the bridge's `BRIDGE_VERSION`; the board's hello adds `bridge=<n>`, the version its
+   firmware goes with, so each side can tell when the other is out of date.
    The board draws the effect itself (`firmware/components/lightbar_link`) and remembers the last
    settings in flash, so the bar lights up as it was the moment the PC powers on, before SteamOS
    has loaded.

@@ -477,6 +477,15 @@ binary_sensor:
     device_class: power
     lambda: return id(pc_state).state == "On";
 
+  # On when the light bar bridge on the PC (linux/c0m4t-lightbar.py) is older than the one this
+  # firmware goes with. Fix: pull the repo on the PC and run sudo ./install.sh in linux/.
+  # Keeps the last answer while the PC is off. Details in "Light Bar Bridge".
+  - platform: template
+    id: bridge_outdated
+    name: "Light Bar Bridge Update"
+    device_class: update
+    lambda: return id(steamos_bar).bridge_outdated();
+
   # On while night mode is dimming (or darkening) the light bar.
   - platform: template
     id: night_active
@@ -552,6 +561,18 @@ text_sensor:
             (age < 0 ? std::string(" (remembered)") : age > 10 ? std::string(" (PC not sending)") : std::string(""));
       }
       if (id(steamos_bar_status).has_state() && id(steamos_bar_status).state == s) return {};
+      return s;
+
+  # Version of the light bar bridge on the PC compared with this firmware's.
+  - platform: template
+    id: bridge_status
+    name: "Light Bar Bridge"
+    icon: mdi:bridge
+    entity_category: diagnostic
+    update_interval: 10s
+    lambda: |-
+      std::string s = id(steamos_bar).bridge_status();
+      if (id(bridge_status).has_state() && id(bridge_status).state == s) return {};
       return s;
 
   # Troubleshooting the USB link from the PC: bytes received, good and bad lines.

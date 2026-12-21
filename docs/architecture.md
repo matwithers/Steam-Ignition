@@ -117,6 +117,7 @@ up in Home Assistant with:
 | Controller 1-4 | text | Up to 4 allowed controllers (config) |
 | Allow Last Seen Controller | button | Adds the last controller seen to a free slot (config) |
 | Wake Guard Time | number | Seconds to ignore controllers after power off (config) |
+| Debug Logging | switch | VERBOSE logs for controller wake, light bar link, PC state (config) |
 | Last Wake Controller | text_sensor | Diagnostic |
 | Light Bar | light | The ARGB bar, with effects |
 

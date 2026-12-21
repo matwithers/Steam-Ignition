@@ -31,6 +31,7 @@ Needs **ESPHome 2026.12 or newer**.
 | Clear Controllers | button (config) | Empties all 4 slots |
 | Wake Guard Time | number (config) | Seconds to ignore controllers after the PC turns off (default 60) |
 | Force Off | button (config) | 6 second press, hardware force off |
+| Debug Logging | switch (config) | More detail in the logs for controller wake, the light bar link and PC state. Off by default, kept across restarts. See [Debug logging](#debug-logging) |
 | Allowed Controllers | diagnostic | The list as the board understood it, and a warning if an address was mistyped |
 | Power LED, Last Wake Controller, Last Bluetooth Device Seen, Controller Wake Status | diagnostic | For troubleshooting |
 
@@ -89,6 +90,30 @@ Press the DevKit's **EN** button to restart the board.
 Build locally: `pip install "esphome>=2026.12"`, then `esphome run c0m4t-ignition.factory.yaml`.
 
 Releases are built by GitHub Actions; see [../RELEASING.md](../RELEASING.md).
+
+### Debug logging
+Switch on **Debug Logging** on the device page (Configuration section) to get much more detail,
+with no reflash. It stays on after a restart until you switch it off. Turn it off when you're
+done: it is chatty.
+
+What it adds (log level VERBOSE for these tags; everything else stays at DEBUG):
+- `controller_wake`: every Bluetooth (HCI) command and its result, BLE adverts from allowed
+  or bonded devices, adverts dropped for weak signal, calls ignored during the cooldown, and
+  every 30 s while listening a summary of how many adverts the radio heard.
+- `lightbar_link`: every line SteamOS sends over USB, as received.
+- `pc_state`: every change of the motherboard power LED, with the time since the last one
+  (handy for checking sleep detection: a blinking LED shows as changes a second or so apart).
+
+Where to read it:
+- **ESPHome Device Builder > Logs** on the board shows everything, straight away.
+- **Home Assistant's own log** (Settings > System > Logs): on the board's ESPHome integration
+  entry, choose **Configure** and tick **Subscribe to logs from the device**, then
+  **Enable debug logging** on the same integration page. HA only passes on the board's
+  DEBUG and VERBOSE lines while its own debug logging for ESPHome is on.
+
+For developers: the logger is built at `level: VERBOSE` with `initial_level: DEBUG`, and the
+switch uses `logger.set_level` per tag. New `ESP_LOGV` lines in these components show up with
+it; a new tag needs adding to the switch's `on_turn_on` / `on_turn_off`.
 
 ## Setting up controller wake
 

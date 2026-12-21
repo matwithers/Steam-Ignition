@@ -112,6 +112,10 @@ class ControllerWake : public Component {
 
   QueueHandle_t rx_queue_{nullptr};
   std::atomic<int> cmd_credits_{1};
+  // Radio activity, for the debug summary. Counted in the Bluetooth task, read in loop().
+  std::atomic<uint32_t> adv_heard_{0};
+  std::atomic<uint32_t> adv_kept_{0};
+  uint32_t last_summary_ms_{0};
   std::deque<std::vector<uint8_t>> pending_cmds_;
 
   CallbackManager<void(const std::string &, const std::string &)> detected_callback_;

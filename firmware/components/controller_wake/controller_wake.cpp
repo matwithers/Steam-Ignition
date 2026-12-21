@@ -2,6 +2,7 @@
 #include "controller_wake.h"
 
 #include <cctype>
+#include <cinttypes>
 #include <cstring>
 
 #include <esp_bt.h>
@@ -34,6 +35,7 @@ static constexpr uint8_t EVT_LE_META = 0x3E;
 static constexpr uint8_t LE_ADVERTISING_REPORT = 0x02;
 
 static constexpr uint8_t ADV_DIRECT_IND = 0x01;
+static constexpr uint32_t SUMMARY_INTERVAL_MS = 30000;
 
 static ControllerWake *global_instance = nullptr;
 
@@ -193,8 +195,16 @@ void ControllerWake::loop() {
       this->handle_event_(ev);
   }
 
-  if (this->state_ == State::RUNNING)
+  if (this->state_ == State::RUNNING) {
     this->send_pending_cmds_();
+    // With debug logging on: show the radio is alive and what it hears, even when nothing calls the PC.
+    const uint32_t now = millis();
+    if (now - this->last_summary_ms_ >= SUMMARY_INTERVAL_MS) {
+      this->last_summary_ms_ = now;
+      ESP_LOGV(TAG, "Still listening as %s: %" PRIu32 " BLE adverts heard, %" PRIu32 " from allowed or bonded devices",
+               this->spoofing_ ? "the PC" : "the board", this->adv_heard_.exchange(0), this->adv_kept_.exchange(0));
+    }
+  }
 }
 
 bool ControllerWake::start_radio_() {
@@ -236,6 +246,9 @@ bool ControllerWake::start_radio_() {
 
   this->pending_cmds_.clear();
   this->cmd_credits_ = 1;
+  this->adv_heard_ = 0;
+  this->adv_kept_ = 0;
+  this->last_summary_ms_ = millis();
   this->state_ = State::RUNNING;
 
   this->queue_cmd_(HCI_RESET, {});
@@ -303,6 +316,7 @@ void ControllerWake::send_pending_cmds_() {
   while (!this->pending_cmds_.empty() && this->cmd_credits_ > 0 && esp_vhci_host_check_send_available()) {
     auto &pkt = this->pending_cmds_.front();
     this->cmd_credits_--;
+    ESP_LOGV(TAG, "HCI command 0x%02X%02X sent (%u parameter bytes)", pkt[2], pkt[1], (unsigned) pkt[3]);
     esp_vhci_host_send_packet(pkt.data(), pkt.size());
     this->pending_cmds_.pop_front();
   }
@@ -364,6 +378,7 @@ int ControllerWake::on_hci_packet_(uint8_t *data, uint16_t len) {
         adv.addr = addr_from_hci(r + 2);
         adv.rssi = static_cast<int8_t>(r[9 + dlen]);
         r += 10 + dlen;
+        this->adv_heard_++;
         // Most adverts are from unrelated devices: only pass on directed adverts (addressed to us,
         // which means to the PC while spoofing) and adverts from allowed controllers.
         bool keep = adv.adv_type == ADV_DIRECT_IND;
@@ -372,8 +387,10 @@ int ControllerWake::on_hci_packet_(uint8_t *data, uint16_t len) {
           keep = this->in_list_locked_(adv.addr);
           taskEXIT_CRITICAL(&this->lock_);
         }
-        if (keep)
+        if (keep) {
+          this->adv_kept_++;
           xQueueSend(this->rx_queue_, &adv, 0);
+        }
       }
       return 0;
     }
@@ -387,8 +404,11 @@ int ControllerWake::on_hci_packet_(uint8_t *data, uint16_t len) {
 void ControllerWake::handle_event_(const RxEvent &ev) {
   switch (ev.type) {
     case RxEvent::CMD_DONE:
-      if (ev.status != 0)
+      if (ev.status != 0) {
         ESP_LOGW(TAG, "HCI command 0x%04X failed, status 0x%02X", ev.opcode, ev.status);
+      } else {
+        ESP_LOGV(TAG, "HCI command 0x%04X ok", ev.opcode);
+      }
       break;
 
     case RxEvent::CLASSIC_CONN_REQ: {
@@ -405,8 +425,11 @@ void ControllerWake::handle_event_(const RxEvent &ev) {
     }
 
     case RxEvent::BLE_ADV: {
-      if (ev.rssi < this->min_rssi_)
+      if (ev.rssi < this->min_rssi_) {
+        ESP_LOGV(TAG, "BLE advert from %s ignored: RSSI %d below %d", format_addr_(ev.addr).c_str(), ev.rssi,
+                 this->min_rssi_);
         break;
+      }
       bool directed = ev.adv_type == ADV_DIRECT_IND;
       ESP_LOGV(TAG, "BLE advert type %u from %s, RSSI %d", ev.adv_type, format_addr_(ev.addr).c_str(), ev.rssi);
       // A directed advert only reaches us while we hold the PC's address, so it is a device bonded to the PC.
@@ -426,8 +449,11 @@ void ControllerWake::report_(const BdAddr &addr, const char *kind, bool allowed)
     return;
   }
   const uint32_t now = millis();
-  if (this->detected_once_ && now - this->last_detect_ms_ < this->cooldown_ms_)
+  if (this->detected_once_ && now - this->last_detect_ms_ < this->cooldown_ms_) {
+    ESP_LOGV(TAG, "%s (%s) allowed, but still in the %" PRIu32 " s cooldown since the last wake", a.c_str(), kind,
+             this->cooldown_ms_ / 1000);
     return;
+  }
   this->detected_once_ = true;
   this->last_detect_ms_ = now;
   ESP_LOGI(TAG, "Controller %s detected (%s)", a.c_str(), kind);

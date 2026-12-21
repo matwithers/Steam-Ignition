@@ -157,7 +157,7 @@ void LightbarLink::handle_line_() {
 
   const uint32_t now = millis();
   this->lines_ok_++;
-  ESP_LOGV(TAG, "Line from PC ok");
+  ESP_LOGV(TAG, "Line %" PRIu32 " from PC: %s", this->lines_ok_, this->line_);
   this->last_line_ms_ = now;
   this->got_line_ = true;
   if (!this->have_state_ || memcmp(&s, &this->state_, sizeof(BarState)) != 0) {

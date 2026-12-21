@@ -50,8 +50,10 @@ esp32:
 
 # The USB port (UART0) carries light bar settings from SteamOS, so logs are not sent there.
 # Read logs over Wi-Fi instead (Device Builder > Logs, or Home Assistant).
+# VERBOSE lines are built in but hidden until "Debug Logging" is switched on in Home Assistant.
 logger:
-  level: DEBUG
+  level: VERBOSE
+  initial_level: DEBUG
   baud_rate: 0
 
 # Light bar settings from SteamOS (linux/c0m4t-lightbar.py on the PC), over the USB port.
@@ -132,6 +134,32 @@ switch:
             lambda: return id(pc_state).state == "On";
           then:
             - script.execute: { id: press_power, ms: !lambda "return ${short_press_ms};" }
+
+  # Extra detail in the logs for controller wake, the SteamOS light bar link and PC state.
+  # For testing and bug reports; off by default and kept across restarts.
+  - platform: template
+    id: debug_logging
+    name: "Debug Logging"
+    icon: mdi:bug
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+    entity_category: config
+    on_turn_on:
+      - logger.set_level: { level: VERBOSE, tag: controller_wake }
+      - logger.set_level: { level: VERBOSE, tag: lightbar_link }
+      - logger.set_level: { level: VERBOSE, tag: pc_state }
+      - logger.log:
+          level: INFO
+          tag: debug
+          format: "Debug logging on"
+    on_turn_off:
+      - logger.set_level: { level: DEBUG, tag: controller_wake }
+      - logger.set_level: { level: DEBUG, tag: lightbar_link }
+      - logger.set_level: { level: DEBUG, tag: pc_state }
+      - logger.log:
+          level: INFO
+          tag: debug
+          format: "Debug logging off"
 
   - platform: template
     id: wake_enabled
@@ -313,8 +341,11 @@ binary_sensor:
       - delayed_on_off: 30ms
     on_state:
       - lambda: |-
+          const uint32_t now = millis();
+          ESP_LOGV("pc_state", "Power LED %s, %u ms since the last change", x ? "on" : "off",
+                   (unsigned) (id(led_last_edge_ms) == 0 ? 0 : now - id(led_last_edge_ms)));
           id(led_prev_edge_ms) = id(led_last_edge_ms);
-          id(led_last_edge_ms) = millis();
+          id(led_last_edge_ms) = now;
 
   - platform: template
     name: "PC Power"

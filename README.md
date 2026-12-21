@@ -99,7 +99,7 @@ Step by step: [firmware/README.md](firmware/README.md). Making a release: [RELEA
 - [x] **Mirror the bar in HA:** with Light Bar Control "SteamOS", the **Light Bar** light in HA follows what Steam sets (on/off, colour, brightness), so automations (e.g. room lights matching the game) can follow it. Rainbow keeps the last colour, since it has no single one
 
 ### Later ideas (not started)
-- [ ] **Tidier Configuration panel in HA** (Mat's idea): group related settings (controller wake, light bar, power) so they sit together, for example with name prefixes (HA sorts each section by name) and by moving items between Configuration and Diagnostic
+- [ ] **Tidier Configuration panel in HA** (Mat's idea): group related settings (controller wake, light bar, power) so they sit together, for example with name prefixes (HA sorts each section by name) and by moving items between Configuration and Diagnostic. Also (Mat): show **Night Mode Start** and **End** only when **Night Mode** is "Scheduled". ESPHome can't hide entities at run time, so probably a conditional card on a dashboard
 - [ ] **Status lights:** short bar animations for events: a pulse while the PC wakes from a controller, a flash when a controller is refused, red if the PC fails to boot
 - [ ] **Wake from HA or voice:** a "wake and launch Big Picture" button, e.g. "Hey Google, turn on the Steam Machine"
 - [ ] **Stuck PC safety:** notice a PC with no USB link some time after power-on and offer a force restart from HA

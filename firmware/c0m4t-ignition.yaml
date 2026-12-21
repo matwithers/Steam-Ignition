@@ -351,6 +351,11 @@ script:
               // Same start and end: never. Start after end (22:00 to 07:00): over midnight.
               active = from < to ? (t >= from && t < to) : from > to ? (t >= from || t < to) : false;
             }
+          } else if (mode == "Sunset to Sunrise") {
+            // HA's sun.sun, so HA's home location. Unknown until HA connects: stay as we are.
+            const std::string sun = id(ha_sun).has_state() ? id(ha_sun).state : "";
+            if (sun == "below_horizon") active = true;
+            else if (sun == "above_horizon") active = false;
           } else {
             active = false;
           }
@@ -561,6 +566,14 @@ text_sensor:
       if (id(pc_state).state != "On" && id(usb_link_stats).has_state()) return {};
       return id(steamos_bar).link_stats();
 
+  # HA's sun (sun.sun: above_horizon / below_horizon), for night mode "Sunset to Sunrise".
+  - platform: homeassistant
+    id: ha_sun
+    entity_id: sun.sun
+    internal: true
+    on_value:
+      - script.execute: apply_night_mode
+
   - platform: template
     id: last_wake
     name: "Last Wake Controller"
@@ -766,7 +779,8 @@ select:
       - script.execute: steamos_lightbar
 
   # Night mode dims the light bar (or switches it off, at 0 % brightness), whoever controls it.
-  # "Scheduled" uses Night Mode Start and End; "On" and "Off" are for HA automations or by hand.
+  # "Scheduled" uses Night Mode Start and End; "Sunset to Sunrise" follows HA's sun (its home
+  # location); "On" and "Off" are for HA automations or by hand.
   - platform: template
     id: night_mode
     name: "Night Mode"
@@ -776,6 +790,7 @@ select:
     options:
       - "Off"
       - "Scheduled"
+      - "Sunset to Sunrise"
       - "On"
     initial_option: "Off"
     on_value:

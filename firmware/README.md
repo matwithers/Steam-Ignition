@@ -21,7 +21,7 @@ Needs **ESPHome 2026.12 or newer**.
 | Power Button | button | Short press (250 ms) |
 | Light Bar | light | The ARGB bar, with effects. Only lights while the PC is on (it runs from SATA power). Effect **SteamOS** shows what Steam set (needs `linux/` on the PC); the entity then shows it too, see [The light bar in automations](#the-light-bar-in-automations). |
 | Light Bar Control | select (config) | **SteamOS**: the bar follows Steam whenever the PC is on, starting from the last settings it remembers. You can still change it from HA, but the next change in Steam takes it back. **Home Assistant**: leave the bar to HA |
-| Night Mode | select | Dims the light bar (or switches it off) whoever controls it, Steam included. **Off**, **Scheduled** (between Night Mode Start and End) or **On** (for your own HA automations). See [Night mode](#night-mode) |
+| Night Mode | select | Dims the light bar (or switches it off) whoever controls it, Steam included. **Off**, **Scheduled** (between Night Mode Start and End), **Sunset to Sunrise** (HA's sun) or **On** (for your own HA automations). See [Night mode](#night-mode) |
 | Night Mode Active | binary sensor | On while night mode is dimming the bar |
 | Night Mode Start, Night Mode End | time (config) | When scheduled night mode starts and ends (default 22:00 to 07:00), in Home Assistant's time zone. Start after End means overnight; the same time means never |
 | Night Mode Brightness | number (config) | How bright the bar is at night, as a share of its normal brightness (default 30 %). 0 % switches it off |
@@ -66,6 +66,9 @@ goes back to normal when night mode ends. Changes fade over 2 seconds.
 - **Scheduled** follows **Night Mode Start** and **End**. The board gets the time from Home
   Assistant, so it uses HA's time zone. Until the board has the time (just after it starts, before
   HA connects), night mode stays as it was.
+- **Sunset to Sunrise** follows Home Assistant's sun (`sun.sun`, from the home location set in
+  HA), the same one HA automations use. Nothing to set on the board. Night Mode Start and End are
+  not used.
 - **On** and **Off** are for doing it yourself, for example an automation that sets **On** when
   the room lights go out or when everyone is in bed.
 

@@ -95,7 +95,7 @@ Step by step: [firmware/README.md](firmware/README.md). Making a release: [RELEA
 - [ ] Idea (Mat): HA setting for the bar's look at power-on, before Steam takes over: **restore previous** or **defined**, with colour, brightness and solid or breathing
 - [ ] Idea (Mat): more effects for when SteamOS control is off (**Light Bar Control: Home Assistant** already keeps the bar on whatever HA set)
 - [x] **Light Bar LEDs** number in HA (Mat's idea): set the bar's LED count (1 to 120) without editing the YAML, for bars of other lengths. The firmware is built for 120 and only drives the first N; Steam's 17 zones stretch across them
-- [x] **Night mode:** dim the bar or switch it off at set times from HA (or by an automation), even while Steam is in control. **Night Mode** (Off / Scheduled / On), **Night Mode Start** and **End**, **Night Mode Brightness** (0 % = off)
+- [x] **Night mode:** dim the bar or switch it off at set times from HA (or by an automation), even while Steam is in control. **Night Mode** (Off / Scheduled / Sunset to Sunrise / On; Mat's idea: follow HA's sun), **Night Mode Start** and **End**, **Night Mode Brightness** (0 % = off)
 - [x] **Mirror the bar in HA:** with Light Bar Control "SteamOS", the **Light Bar** light in HA follows what Steam sets (on/off, colour, brightness), so automations (e.g. room lights matching the game) can follow it. Rainbow keeps the last colour, since it has no single one
 
 ### Later ideas (not started)

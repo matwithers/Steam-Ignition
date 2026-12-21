@@ -119,7 +119,7 @@ up in Home Assistant with:
 | Allow Last Seen Controller | button | Adds the last controller seen to a free slot (config) |
 | Wake Guard Time | number | Seconds to ignore controllers after power off (config) |
 | Light Bar LEDs | number | LEDs on the bar, 1 to 120 (config). The strip is built for 120; only the first N are sent |
-| Night Mode | select | Off / Scheduled / On: dims the bar whoever controls it |
+| Night Mode | select | Off / Scheduled / Sunset to Sunrise (HA's `sun.sun`) / On: dims the bar whoever controls it |
 | Night Mode Start, End | datetime (time) | Schedule, in HA's time zone (config) |
 | Night Mode Brightness | number | Bar brightness at night, 0 to 100 % of normal; 0 = off (config) |
 | Night Mode Active | binary_sensor | Whether the bar is dimmed now |
@@ -174,7 +174,8 @@ with earlier setups, so phase 2 stays entirely in user space:
    brightness, the same knob as `color_correct`), so it dims whatever is drawn (Steam's effect,
    HA colours, any effect) and nothing Steam sends can undo it. The light entity's brightness
    is untouched, so the mirror in HA still shows Steam's brightness. The clock comes from HA
-   (`time: homeassistant`); a 15 s check and every settings change decide whether it is on, and
+   (`time: homeassistant`), and for "Sunset to Sunrise" the board reads HA's `sun.sun` (so HA's
+   home location, nothing stored on the board); a 15 s check and every settings change decide whether it is on, and
    the change fades over 2 s.
 
 ### The prototype's approach

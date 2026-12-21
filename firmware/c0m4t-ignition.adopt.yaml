@@ -16,5 +16,5 @@ external_components:
       url: https://github.com/matwithers/Steam-Ignition
       ref: main
       path: firmware/components
-    refresh: 1d
+    refresh: 0s
     components: [controller_wake, lightbar_link]

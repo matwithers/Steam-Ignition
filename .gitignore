@@ -26,4 +26,3 @@ Module.symvers
 .idea/
 .DS_Store
 Thumbs.db
-!firmware/secrets.yaml

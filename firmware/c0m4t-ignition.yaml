@@ -8,16 +8,12 @@
 # releases are built from c0m4t-ignition.factory.yaml by GitHub Actions and installed from the
 # project's web page; Home Assistant then offers updates. See README.md.
 #  - Each board names itself c0m4t-ignition-XXXXXX (from its MAC), so several boards never clash.
-#  - No Wi-Fi details or keys inside. Wi-Fi is set at install time (Improv) or on the
-#    "C0M4T Ignition Setup" hotspot; HA gives each board its own API key when it is added.
+#  - No Wi-Fi details or keys inside. Wi-Fi is set on the "C0M4T Ignition Setup" hotspot (or by
+#    the Device Builder after "Take Control"); HA gives each board its own API key when it is added.
 #  - Everything else is set in Home Assistant on the device page; "Setup Status" says what's missing.
 
-# >>> DEV PHASE (TODO before tagging a release, see README roadmap): this file is set up to be
-# >>> used directly in the ESPHome Device Builder for testing: fixed name, Wi-Fi from your
-# >>> secrets, components from the local folder. Restore the generic setup before release.
-
 substitutions:
-  name: c0m4t-ignition-bca570   # DEV: Mat's test board. Release: c0m4t-ignition + MAC suffix
+  name: c0m4t-ignition
   friendly_name: C0M4T Ignition
   # Pins (board Rev H)
   power_sw_pin: GPIO25        # opto U2 across MB PWR SW (needs JP1 + JP2 fitted)
@@ -35,7 +31,7 @@ substitutions:
 esphome:
   name: ${name}
   friendly_name: ${friendly_name}
-  name_add_mac_suffix: false    # DEV. Release: true
+  name_add_mac_suffix: true     # c0m4t-ignition-XXXXXX, so several boards never clash
   min_version: 2026.12.0
   project:
     name: c0m4t.ignition
@@ -51,12 +47,6 @@ esp32:
   board: esp32dev
   framework:
     type: esp-idf
-
-external_components:
-  - source:
-      type: local
-      path: components
-    components: [controller_wake, lightbar_link]
 
 # The USB port (UART0) carries light bar settings from SteamOS, so logs are not sent there.
 # Read logs over Wi-Fi instead (Device Builder > Logs, or Home Assistant).
@@ -105,9 +95,7 @@ ota:
   - platform: esphome
 
 wifi:
-  # DEV: from the Device Builder's secrets. Release: no network here (Improv / hotspot).
-  ssid: !secret wifi_ssid
-  password: !secret wifi_password
+  # No network details here: set on the hotspot below, or by the Device Builder after Take Control.
   ap:
     ssid: "C0M4T Ignition Setup"
 

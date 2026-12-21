@@ -6,6 +6,12 @@
 packages:
   core: !include c0m4t-ignition.yaml
 
+external_components:
+  - source:
+      type: local
+      path: components
+    components: [controller_wake, lightbar_link]
+
 esphome:
   project:
     name: c0m4t.ignition

@@ -75,7 +75,7 @@ Step by step: [firmware/README.md](firmware/README.md). Making a release: [RELEA
 - [x] PC Bluetooth address and controller addresses set from Home Assistant, not hard-coded
 - [x] One generic firmware for every board: shows up in HA's Discovered list, user picks name and area
 - [x] Install from a web page, updates offered in Home Assistant, no YAML for users
-- [ ] **Before the first release, undo the dev-phase setup** in `firmware/c0m4t-ignition.yaml`: name back to `c0m4t-ignition` with `name_add_mac_suffix: true`, remove the `!secret` Wi-Fi, move `external_components` back out of the core into the factory file, delete the dummy `firmware/secrets.yaml` and its `.gitignore` exception
+- [x] **Before the first release, undo the dev-phase setup** in `firmware/c0m4t-ignition.yaml`: name back to `c0m4t-ignition` with `name_add_mac_suffix: true`, remove the `!secret` Wi-Fi, move `external_components` back out of the core into the factory file, delete the dummy `firmware/secrets.yaml` and its `.gitignore` exception
 - [ ] Make the repository public and do the first release ([RELEASING.md](RELEASING.md))
 - [x] Guard time after shutdown so a controller turning itself off does not turn the PC back on
 - [x] Hardware test: two 8BitDo Ultimate 2C controllers (Classic BT) wake the PC

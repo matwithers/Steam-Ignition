@@ -98,6 +98,7 @@ Step by step: [firmware/README.md](firmware/README.md). Making a release: [RELEA
 - [x] **Mirror the bar in HA:** with Light Bar Control "SteamOS", the **Light Bar** light in HA follows what Steam sets (on/off, colour, brightness), so automations (e.g. room lights matching the game) can follow it. Rainbow keeps the last colour, since it has no single one
 
 ### Later ideas (not started)
+- [ ] **Tidier Configuration panel in HA** (Mat's idea): group related settings (controller wake, light bar, power) so they sit together, for example with name prefixes (HA sorts each section by name) and by moving items between Configuration and Diagnostic
 - [ ] **Status lights:** short bar animations for events: a pulse while the PC wakes from a controller, a flash when a controller is refused, red if the PC fails to boot
 - [ ] **Scheduled night mode:** dim the bar or switch it off at set times from HA, even while Steam is in control
 - [ ] **Wake from HA or voice:** a "wake and launch Big Picture" button, e.g. "Hey Google, turn on the Steam Machine"

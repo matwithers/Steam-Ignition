@@ -24,6 +24,7 @@ Needs **ESPHome 2026.12 or newer**.
 | Light Bar | light | The ARGB bar, with effects. Only lights while the PC is on (it runs from SATA power). Effect **SteamOS** shows what Steam set (needs `linux/` on the PC); the entity then shows it too, see [The light bar in automations](#the-light-bar-in-automations). |
 | Light Bar Control | select (config) | **SteamOS**: the bar follows Steam whenever the PC is on, starting from the last settings it remembers. You can still change it from HA, but the next change in Steam takes it back. **Home Assistant**: the bar is HA's, whatever Steam sends. It carries on with the nearest effect to Steam's until you change it. See [Effects from Home Assistant](#effects-from-home-assistant) |
 | Light Bar Speed | number | Speed of the effects run from HA, 1 to 100 % (default 50 %). Every 25 % doubles or halves it. The SteamOS effect keeps the speed set in Steam |
+| Light Bar Brightness | number | The **Light Bar** light's brightness, 1 to 100 %, as a slider next to the speed. The two stay in step. Moving it while the bar is off sets the brightness for next time. Under SteamOS control it shows Steam's brightness, and the next change in Steam takes it back |
 | Use Light Bar Bridge | switch (config) | On by default. Switch it off if the PC doesn't run the light bar bridge (`linux/`): Light Bar Control changes to Home Assistant, there's no red failed boot pulse, and the bridge and USB Link sensors say "Not used". Choosing SteamOS in Light Bar Control switches it back on |
 | Night Mode | select | Dims the light bar (or switches it off) whoever controls it, Steam included. **Off**, **Scheduled** (between Night Mode Start and End), **Sunset to Sunrise** (HA's sun) or **On** (for your own HA automations). See [Night mode](#night-mode) |
 | Night Mode Active | binary sensor | On while night mode is dimming the bar |
@@ -53,7 +54,8 @@ Needs **ESPHome 2026.12 or newer**.
 
 Set **Light Bar Control** to "Home Assistant" and the bar is HA's, with or without the light bar
 bridge on the PC. Pick the effect, colour and brightness on the **Light Bar** light, and the speed
-with **Light Bar Speed**. If the PC doesn't have the bridge at all, switch **Use Light Bar Bridge**
+with **Light Bar Speed**. Brightness is also on the device page as **Light Bar Brightness**, next to
+the speed. If the PC doesn't have the bridge at all, switch **Use Light Bar Bridge**
 off instead; that changes Light Bar Control too.
 
 ![The effects, with a blue light colour](../docs/img/effects.webp)

@@ -863,6 +863,26 @@ number:
     on_value:
       - lambda: id(bar_fx).set_speed(x);
 
+  # The Light Bar light's own brightness as a slider on the device page. The two stay in step,
+  # whichever is changed (or Steam's mirror changes). Setting it doesn't switch the bar on.
+  - platform: template
+    id: lightbar_brightness
+    name: "Light Bar Brightness"
+    icon: mdi:brightness-6
+    unit_of_measurement: "%"
+    min_value: 1
+    max_value: 100
+    step: 1
+    mode: slider
+    update_interval: 1s
+    lambda: |-
+      const float now = std::max(1.0f, roundf(id(lightbar).remote_values.get_brightness() * 100.0f));
+      if (id(lightbar_brightness).has_state() && id(lightbar_brightness).state == now) return {};
+      return now;
+    set_action:
+      - lambda: id(lightbar).make_call().set_brightness(x / 100.0f).perform();
+      - component.update: lightbar_brightness
+
   # How bright the light bar is in night mode, as a share of its normal brightness.
   # 0 switches it off.
   - platform: template

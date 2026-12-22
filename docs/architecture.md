@@ -126,6 +126,7 @@ up in Home Assistant with:
 | Light Bar Bridge Update | binary_sensor (update) | The PC's light bar bridge is older than this firmware's |
 | Light Bar Bridge | text_sensor | Bridge version on the PC compared with the firmware's (diagnostic) |
 | Light Bar Speed | number | Speed of the effects run from HA, 1 to 100 % |
+| Light Bar Brightness | number | The light's own brightness as a slider; the two stay in step |
 | Use Light Bar Bridge | switch | Off for a PC without the bridge: HA control, and nothing reports it missing (config) |
 | Status Animations | switch | Waking, refused and failed boot animations on the bar (config) |
 | USB Link | text_sensor | Light bar link in words; counts go to the logs, because HA's Activity lists every change of a text sensor (diagnostic) |

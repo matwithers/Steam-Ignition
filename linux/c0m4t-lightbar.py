@@ -49,7 +49,7 @@ import time
 # Bump this whenever the bridge changes in a way users should install. It is sent to the board
 # with every message; the firmware is built with the same number (read from this file), so
 # Home Assistant can show "Light Bar Bridge: Out of date" when the PC has an older copy.
-BRIDGE_VERSION = 6
+BRIDGE_VERSION = 7
 
 LEDS_DIR = "/sys/class/leds"
 STAGE_DIR = "/run/c0m4t-ignition/leds"   # tmpfs copy that is mounted over LEDS_DIR
@@ -333,6 +333,11 @@ def stop_reason(run=subprocess.run):
     if any(t in jobs for t in ("reboot.target", "soft-reboot.target", "kexec.target")):
         return "reboot"
     return "stop"
+
+
+def next_line(line):
+    """A state_line() for the board to keep until the PC is next switched on or woken."""
+    return b"NEXT" + line[2:]
 
 
 class SteamFade:
@@ -735,9 +740,9 @@ def main():
             if sleep_asked:
                 sleep_asked.clear()
                 before = fade.before(time.monotonic())
-                if before and board.connected():
-                    board.send(before)
                 if board.connected() and board.send(b"SLEEP\n"):
+                    if before:
+                        board.send(next_line(before))
                     log("The PC is going to sleep; told the board")
                     paused = (time.monotonic(), time_asleep())
             if time_asleep() - slept >= 1.0:
@@ -785,9 +790,9 @@ def main():
         if stop and board.connected():
             before = fade.before(time.monotonic(), SHUTDOWN_FADE_S)
             reason = stop_reason()
-            if before and reason != "stop":
-                board.send(before)
             if board.send(f"BYE {reason}\n".encode("ascii")):
+                if before and reason != "stop":
+                    board.send(next_line(before))
                 log(f"Told the board: stopping ({reason})")
         board.close()
         if ours and not args.keep:

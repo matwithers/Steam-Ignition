@@ -93,8 +93,9 @@ class LightbarLink : public Component, public uart::UARTDevice {
   const char *link_status() const;
 
   PcWord pc_word() const { return this->pc_word_; }
-  /// The PC has just been switched on or woken: forget what it said before.
-  void pc_started() { this->pc_word_ = PcWord::NONE; }
+  /// The PC has just been switched on or woken: forget what it said before, and show the
+  /// look it left for now.
+  void pc_started();
   /// Whether the PC, now that its power LED is dark, is asleep rather than off. At shutdown the
   /// bridge says goodbye; in sleep it is only frozen. Always false if the bridge is too old to
   /// say goodbye, or hasn't been heard from since the PC was switched on.
@@ -123,6 +124,8 @@ class LightbarLink : public Component, public uart::UARTDevice {
 
   PcWord pc_word_{PcWord::NONE};
   uint32_t sleep_hold_ms_{0};
+  BarState next_{};  // "NEXT": what to show when the PC is next switched on or woken
+  bool have_next_{false};
 
   BarState state_{};
   BarState saved_{};

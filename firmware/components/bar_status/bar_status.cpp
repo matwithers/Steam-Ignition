@@ -26,6 +26,8 @@ static const char *anim_name(Anim anim) {
       return "controller refused";
     case Anim::BOOT_FAILED:
       return "PC failed to boot";
+    case Anim::BLANK:
+      return "dark until the PC is back";
     case Anim::LOOK_POWER_ON:
       return "power-on look";
     case Anim::LOOK_WAKE:
@@ -71,6 +73,7 @@ void BarStatus::loop() {
   // Ask the PC to wait that long before it sleeps, but only if there is something to see.
   this->link_->set_sleep_hold(this->chosen_(Anim::LOOK_SLEEP) != Anim::NONE && this->dim_ > 0.0f ? SLEEP_LOOK_MS : 0);
 
+  this->logic_.set_look_due(this->chosen_(this->next_moment_) != Anim::NONE);
   const Anim anim = this->logic_.update(now, this->link_counters_(), leaving);
   if (anim != this->last_) {
     if (anim == Anim::BOOT_FAILED) {
@@ -88,8 +91,9 @@ void BarStatus::loop() {
   // A bar darkened by night mode stays dark, and one that is switched off (in Steam or HA) shows no
   // animations. Looks have their own switches and show anyway: Steam switches the bar off on its
   // way to sleep, just when the sleep look is due.
-  const bool wanted = look != nullptr ? look->remote_values.is_on()
-                                      : this->logic_.animations_on && this->light_->remote_values.is_on();
+  bool wanted = anim == Anim::BLANK || (this->logic_.animations_on && this->light_->remote_values.is_on());
+  if (look != nullptr)
+    wanted = look->remote_values.is_on();
   const bool show = anim != Anim::NONE && wanted && this->dim_ > 0.0f;
   if (!show) {
     if (this->drawing_)
@@ -142,6 +146,10 @@ void BarStatus::draw_(Anim anim, uint32_t elapsed) {
     case Anim::REFUSED:  // amber flashes, 300 ms on, 300 ms off
       color = Color(255, 120, 0);
       shape = elapsed % 600 < 300 ? 1.0f : 0.0f;
+      break;
+    case Anim::BLANK:
+      color = Color::BLACK;
+      shape = 0.0f;
       break;
     default:  // red pulse, 3 s
       color = Color(255, 0, 0);

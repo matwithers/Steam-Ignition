@@ -679,7 +679,7 @@ text_sensor:
             if (!was.empty())
               id(pc_event).trigger(was == "Off" ? "power_on" : "wake");
           } else {
-            id(status_bar).pc_off();
+            id(status_bar).pc_off(x == "Off" ? bar_status::Anim::LOOK_POWER_ON : bar_status::Anim::LOOK_WAKE);
             if (was == "On")
               id(pc_event).trigger(x == "Off" ? "power_off" : "sleep");
           }

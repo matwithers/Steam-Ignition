@@ -12,6 +12,7 @@ enum class Anim : uint8_t {
   WAKING,
   REFUSED,
   BOOT_FAILED,
+  BLANK,  // dark, while the PC is off or asleep and a look is due when it's back
   // Looks chosen in Home Assistant
   LOOK_POWER_ON,
   LOOK_WAKE,
@@ -79,6 +80,10 @@ class StatusLogic {
     this->start_look_ = Anim::NONE;
   }
 
+  /// Whether a look will show when the PC is back. The bar gets power a moment before the board sees
+  /// that the PC is on, so it is kept dark until then rather than flash its usual colours.
+  void set_look_due(bool due) { this->look_due_ = due; }
+
   /// Stop showing the power-on or wake look: something else has taken the bar.
   void end_start_look() { this->start_look_ = Anim::NONE; }
 
@@ -102,7 +107,9 @@ class StatusLogic {
     // Negative while a flash is still to come.
     const int32_t flash_for = static_cast<int32_t>(now - this->flash_ms_);
     Anim next = Anim::NONE;
-    if (this->animations_on && this->flashed_ && flash_for >= 0 &&
+    if (!this->on_ && this->look_due_) {
+      next = Anim::BLANK;
+    } else if (this->animations_on && this->flashed_ && flash_for >= 0 &&
         flash_for < static_cast<int32_t>(REFUSED_LENGTH_MS)) {
       next = Anim::REFUSED;
     } else if (this->on_ && leaving != Anim::NONE) {
@@ -135,6 +142,7 @@ class StatusLogic {
   bool on_{false};
   bool linked_{false};  // heard from the PC since it was switched on
   bool waking_{false};
+  bool look_due_{false};
   bool refused_pending_{false};
   bool flashed_{false};
   uint32_t on_ms_{0};

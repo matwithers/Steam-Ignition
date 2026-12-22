@@ -54,7 +54,11 @@ class BarStatus : public Component {
   /// The PC is on. moment: LOOK_POWER_ON if it was off, LOOK_WAKE if it was asleep, NONE if it was
   /// on before the board started.
   void pc_on(Anim moment);
-  void pc_off() { this->logic_.pc_off(); }
+  /// The PC is off or asleep. next: the moment that comes after it, LOOK_POWER_ON or LOOK_WAKE.
+  void pc_off(Anim next) {
+    this->logic_.pc_off();
+    this->next_moment_ = next;
+  }
   /// The bar was changed in Home Assistant: that replaces the power-on or wake look.
   void light_changed() { this->logic_.end_start_look(); }
 
@@ -79,6 +83,7 @@ class BarStatus : public Component {
   bar_effects::EffectClock look_clock_;
   StatusLogic logic_;
   Anim last_{Anim::NONE};
+  Anim next_moment_{Anim::NONE};
   bool bridge_used_{true};
   bool drawing_{false};
   float dim_{1.0f};

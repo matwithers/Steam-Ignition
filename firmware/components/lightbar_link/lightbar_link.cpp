@@ -127,9 +127,10 @@ void LightbarLink::loop() {
   // `now - changed_ms_` would then wrap round to a huge number and save straight away.
   if (this->dirty_ && millis() - this->changed_ms_ >= this->save_delay_ms_) {
     this->dirty_ = false;
-    if (memcmp(&this->state_, &this->saved_, sizeof(BarState)) != 0) {
-      this->pref_.save(&this->state_);
-      this->saved_ = this->state_;
+    const BarState &keep = this->have_next_ ? this->next_ : this->state_;
+    if (memcmp(&keep, &this->saved_, sizeof(BarState)) != 0) {
+      this->pref_.save(&keep);
+      this->saved_ = keep;
       ESP_LOGD(TAG, "Saved light bar settings");
     }
   }
@@ -145,6 +146,17 @@ static int hex_nibble(char c) {
   return -1;
 }
 
+void LightbarLink::pc_started() {
+  this->pc_word_ = PcWord::NONE;
+  if (!this->have_next_)
+    return;
+  this->have_next_ = false;
+  this->state_ = this->next_;
+  this->have_state_ = true;
+  this->effect_start_ms_ = millis();
+  this->remember_main_color_();
+}
+
 void LightbarLink::handle_line_() {
   if (strcmp(this->line_, "SLEEP") == 0) {
     ESP_LOGD(TAG, "The PC is going to sleep");
@@ -155,6 +167,14 @@ void LightbarLink::handle_line_() {
     ESP_LOGD(TAG, "The PC's light bar bridge is stopping (%s)", this->line_ + 4);
     this->pc_word_ = strcmp(this->line_ + 4, "off") == 0 ? PcWord::SHUTTING_DOWN : PcWord::STOPPED;
     return;
+  }
+  // Steam fades the bar out before the PC sleeps or shuts down. After "SLEEP" or "BYE" the bridge
+  // sends the look from before that, as "NEXT" and then the same as an LB line.
+  const bool next = strncmp(this->line_, "NEXT ", 5) == 0;
+  if (next) {
+    this->line_len_ -= 2;
+    memmove(this->line_, this->line_ + 2, this->line_len_ + 1);
+    memcpy(this->line_, "LB", 2);
   }
   // LB <enabled> <effect> <delay> <scale> <RRGGBB x 17>
   // The first line after the link comes back may be cut short or start with noise from the
@@ -228,6 +248,14 @@ void LightbarLink::handle_line_() {
   }
 
   const uint32_t now = millis();
+  if (next) {
+    this->next_ = s;
+    this->have_next_ = true;
+    this->dirty_ = true;
+    this->changed_ms_ = now;
+    return;
+  }
+  this->have_next_ = false;
   this->lines_ok_++;
   this->pc_word_ = PcWord::RUNNING;
   ESP_LOGV(TAG, "Line %" PRIu32 " from PC: %s", this->lines_ok_, this->line_);

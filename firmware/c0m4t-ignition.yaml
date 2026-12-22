@@ -85,7 +85,8 @@ bar_effects:
   id: bar_fx
 
 # Short light bar animations over whatever the bar shows: PC waking, controller refused, PC
-# failed to boot, and the looks chosen in HA for power on, power off, sleep and wake. They leave the Light Bar entity alone. Told what happens by pc_state and wake.
+# failed to boot, and the looks chosen in HA for power on, power off, sleep and wake. They leave the
+# Light Bar entity alone. Told what happens by pc_state, wake and the PC's bridge.
 bar_status:
   id: status_bar
   light_id: lightbar

@@ -13,23 +13,20 @@ Guidance for Claude (and other AI assistants) working in this repository. Read t
    button and power LED are passed through in hardware.
 3. Wakes the PC when a paired **game controller** is switched on, by impersonating (spoofing) the
    PC's Bluetooth address while the PC is off or asleep.
-4. Runs **ESPHome**, so Home Assistant sees the PC's state and can control it. The device is
-   adopted and configured from the ESPHome Device Builder add-on in Home Assistant.
-5. Drives an **ARGB LED bar** on the front of the case, and (phase 2) lets **SteamOS** control it
-   as if it were the real Steam Machine light bar, without OpenRGB.
+4. Runs **ESPHome**, so Home Assistant sees the PC's state and can control it. Home
+   Assistant discovers it and every setting is on its device page; the Device Builder is optional.
+5. Drives an **ARGB LED bar** on the front of the case, from Home Assistant or by letting
+   **SteamOS** control it as if it were the real Steam Machine light bar, without OpenRGB.
 
 The hardware is finished. This repo is **software only**: ESPHome config, ESPHome external
 components (C++), and Linux code for the PC side.
 
-## Current phase
+## Where the project is
 
-Work is done in this order. Don't jump ahead without being asked.
-
-1. **Docs** (this file, READMEs, `docs/`). Done first so everyone shares one understanding.
-2. **Phase 1: Home Assistant + power + controller wake** (`firmware/`).
-3. **Phase 2: LED bar** (`firmware/` light parts + `linux/`).
-
-See the roadmap in `README.md` for the detailed task list and open questions.
+Release 26.12.1 (v1.0) is out, and both halves are built: Home Assistant, power and controller wake
+(`firmware/`), and the light bar from HA and SteamOS (`firmware/` + `linux/`). What's left is fixes,
+hardware checks and a few ideas on hold: see the roadmap in `README.md`. Don't start on-hold items
+without being asked, and don't document something as working on hardware until Mat has confirmed it.
 
 ## Git workflow
 
@@ -44,7 +41,9 @@ README.md                  Overview, status, roadmap
 docs/
   hardware.md              Board, pinout, electrical notes (source of truth for GPIOs)
   architecture.md          How each feature works and why
-firmware/                  ESPHome (phases 1 and 2)
+home-assistant/
+  light-bar-card.yaml      Dashboard card for users to paste into HA; uses the entity ids of the firmware
+firmware/                  ESPHome
   README.md                Install, Home Assistant setup, developer notes
   c0m4t-ignition.yaml      Core config (every board runs this)
   c0m4t-ignition.factory.yaml  Core + local components + update checks; releases
@@ -53,7 +52,7 @@ firmware/                  ESPHome (phases 1 and 2)
   reference/               Earlier configs kept for reference only. Never edit these.
 static/                    Install web page (GitHub Pages, ESP Web Tools)
 .github/workflows/         Release pipeline (esphome/workflows); see RELEASING.md
-linux/                     PC-side code for SteamOS (phase 2)
+linux/                     PC-side code for SteamOS
   README.md                How the light bar bridge works, install, test
   c0m4t-lightbar.py        The bridge (stdlib Python, systemd service, no kernel module)
   reference/               Earlier scripts, reference only
@@ -97,6 +96,10 @@ Full detail is in `docs/hardware.md`. The ones that bite:
 - Anything Home Assistant should change at run time (controller MACs, wake enabled, LED mode)
   is a `text`, `switch`, `select` or `number` entity with `restore_value` / `restore_mode`, so
   the device is fully configurable from HA after adoption.
+- **Entity names:** HA sorts each section of the device page by name, so start a name with its group
+  (Controller, Light Bar, Night Mode, PC). Avoid renaming: it gives users a new entity id, and the
+  saved value is lost unless `on_boot` carries it over. If you must, add it there, to the table in
+  `firmware/README.md` and, if used, to the dashboard card.
 - The power switch output must never be left asserted. Pulses go through one script with a
   fixed maximum length, and the output has `restore_mode: ALWAYS_OFF`.
 - Custom C++ lives in `firmware/components/<name>/` as ESPHome external components with a
@@ -116,7 +119,7 @@ esphome run c0m4t-ignition.factory.yaml        # flash over USB or OTA
 
 Always run at least `esphome config` after editing YAML, and `esphome compile` after touching C++.
 
-## Linux conventions (phase 2)
+## Linux conventions
 
 - When you change `linux/c0m4t-lightbar.py` in a way users should install, bump `BRIDGE_VERSION`
   in it. The firmware reads that number at build time, so HA then shows "Light Bar Bridge

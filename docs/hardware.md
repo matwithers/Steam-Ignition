@@ -72,14 +72,14 @@ running.
 
 ### USB to the motherboard
 The ESP32 has no native USB. The DevKit's USB socket goes to a USB-UART bridge (CP2102,
-`10c4:ea60`, or CH340, `1a86:7523`). Plugged into a motherboard USB header, the PC sees
+`10c4:ea60`, on the board tested; other DevKits have a CH340, `1a86:7523`). Plugged into a motherboard USB header, the PC sees
 `/dev/ttyUSB0` (Linux), connected to the ESP32's `UART0`.
 
 - **Auto-reset.** The bridge's DTR and RTS lines drive the ESP32's EN and GPIO0 through the
   DevKit's auto-reset transistors. Opening the port with default settings can reset the ESP32 or
   drop it into the bootloader. The PC side must open the port with DTR and RTS deasserted.
-- **Shared with logs.** ESPHome's logger uses UART0 by default. To use the port as a data link to
-  the PC, set `logger: baud_rate: 0` so logs go over Wi-Fi only. The ESP32 ROM still prints a
+- **No logs here.** The port is the light bar link, so the config sets `logger: baud_rate: 0` and logs
+  go over Wi-Fi only. The ESP32 ROM still prints a
   boot banner at 115200 baud on every reset, so the PC side must ignore bytes until it sees a
   valid frame.
 
@@ -87,9 +87,9 @@ The ESP32 has no native USB. The DevKit's USB socket goes to a USB-UART bridge (
 - **PWR SW**: momentary short to turn on, short to sleep/wake (depending on OS settings), hold for
   about 4 to 6 seconds to force off.
 - **PWR LED**: on in S0, off in S5. In sleep (S3) it is **blinking, dim or off, depending on the
-  motherboard and BIOS**. Telling sleep from off needs a blinking LED or another signal (see
-  `architecture.md`).
+  motherboard and BIOS**. Telling sleep from off needs a blinking LED or the light bar bridge's word
+  (see `architecture.md`). On the test PC (AMI BIOS 2.22.1286, S3 sleep) the LED goes dark and the BIOS
+  has no option to change that.
 
 ## Still to confirm
-1. CP2102 or CH340 bridge on this DevKit (only matters for the udev rule in phase 2).
-2. What D1 does exactly (SATA to ESP32 isolation is assumed).
+- What D1 does exactly (SATA to ESP32 isolation is assumed).

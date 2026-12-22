@@ -1,0 +1,56 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Light bar card for a Home Assistant dashboard. How to add it: firmware/README.md, "Dashboard card".
+# Your entity ids may start with something other than c0m4t_ignition: replace it everywhere.
+type: vertical-stack
+cards:
+  # Colour, brightness and effect. Tap the name for HA's full light window with the colour wheel.
+  - type: tile
+    entity: light.c0m4t_ignition_light_bar
+    name: Light Bar
+    features:
+      - type: light-color
+      - type: light-brightness
+      - type: light-effect
+  - type: tile
+    entity: number.c0m4t_ignition_light_bar_speed
+    name: Speed
+    features:
+      - type: numeric-input
+        style: slider
+  # Who drives the bar: SteamOS or Home Assistant.
+  - type: tile
+    entity: select.c0m4t_ignition_light_bar_control
+    name: Control
+    features:
+      - type: select-options
+  - type: tile
+    entity: select.c0m4t_ignition_night_mode
+    name: Night Mode
+    features:
+      - type: select-options
+  # Night mode's brightness, unless night mode is off.
+  - type: conditional
+    conditions:
+      - condition: state
+        entity: select.c0m4t_ignition_night_mode
+        state_not: "Off"
+    card:
+      type: tile
+      entity: number.c0m4t_ignition_night_mode_brightness
+      name: Night brightness
+      features:
+        - type: numeric-input
+          style: slider
+  # Its times, only when it is Scheduled.
+  - type: conditional
+    conditions:
+      - condition: state
+        entity: select.c0m4t_ignition_night_mode
+        state: Scheduled
+    card:
+      type: entities
+      entities:
+        - entity: time.c0m4t_ignition_night_mode_start
+          name: Night starts
+        - entity: time.c0m4t_ignition_night_mode_end
+          name: Night ends

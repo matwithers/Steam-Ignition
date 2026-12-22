@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# C0M4T Ignition - ESPHome firmware (phase 1: power, PC state, controller wake, basic light bar)
+# C0M4T Ignition - ESPHome firmware (power, PC state, controller wake, light bar)
 #
 # Board: C0M4T Ignition Rev H with an ESP32 DevKit V1 (original ESP32).
 # Docs: ../docs/architecture.md and ../docs/hardware.md
@@ -11,6 +11,9 @@
 #  - No Wi-Fi details or keys inside. Wi-Fi is set on the "C0M4T Ignition Setup" hotspot (or by
 #    the Device Builder after "Take Control"); HA gives each board its own API key when it is added.
 #  - Everything else is set in Home Assistant on the device page; "Setup Status" says what's missing.
+#  - Home Assistant sorts each section of that page by name, so names start with what they belong
+#    to: Controller, Light Bar, Night Mode or PC. Renaming an entity resets its saved value unless
+#    it is carried over (see on_boot), and gives it a new entity id in HA.
 
 substitutions:
   name: c0m4t-ignition
@@ -40,6 +43,23 @@ esphome:
     name: c0m4t.ignition
     version: dev  # the factory file's version is set by the release build
   on_boot:
+    # Before the settings load: carry the ones that were renamed in December 2026 over from their
+    # old names. ESPHome saves a setting under its entity's name, so a rename would reset it.
+    - priority: 1100
+      then:
+        - lambda: |-
+            const auto carry_over = [](const char *from, const char *to, size_t size) {
+              uint8_t value[8];
+              const uint32_t old_key = fnv1_hash(from), new_key = fnv1_hash(to);
+              auto pref = global_preferences->make_preference(size, new_key);
+              migrate_preference(pref, value, size, old_key, new_key);  // keeps a newer value
+            };
+            carry_over("Wake on Controller", "Controller Wake", sizeof(bool));
+            carry_over("Wake on BLE Controllers", "Controller Wake BLE", sizeof(bool));
+            carry_over("Wake Guard Time", "Controller Wake Guard Time", sizeof(float));
+            carry_over("Status Animations", "Light Bar Status Animations", sizeof(bool));
+            carry_over("Use Light Bar Bridge", "Light Bar Use Bridge", sizeof(bool));
+            carry_over("Sleep Detection", "PC Sleep Detection", sizeof(size_t));
     - priority: 600
       then:
         - lambda: |-
@@ -149,7 +169,7 @@ switch:
   # The waking, refused and failed boot animations on the light bar.
   - platform: template
     id: status_animations
-    name: "Status Animations"
+    name: "Light Bar Status Animations"
     icon: mdi:led-strip
     optimistic: true
     restore_mode: RESTORE_DEFAULT_ON
@@ -163,7 +183,7 @@ switch:
   # bar is then HA's, and nothing waits for the bridge or reports it missing.
   - platform: template
     id: use_bridge
-    name: "Use Light Bar Bridge"
+    name: "Light Bar Use Bridge"
     icon: mdi:bridge
     optimistic: true
     restore_mode: RESTORE_DEFAULT_ON
@@ -184,7 +204,7 @@ switch:
     icon: mdi:bug
     optimistic: true
     restore_mode: RESTORE_DEFAULT_OFF
-    entity_category: config
+    entity_category: diagnostic
     on_turn_on:
       - logger.set_level: { level: VERBOSE, tag: controller_wake }
       - logger.set_level: { level: VERBOSE, tag: lightbar_link }
@@ -206,7 +226,7 @@ switch:
   # households (DualSense, 8BitDo, Switch Pro) can switch this off to keep the radio quieter.
   - platform: template
     id: ble_wake
-    name: "Wake on BLE Controllers"
+    name: "Controller Wake BLE"
     icon: mdi:bluetooth-connect
     optimistic: true
     restore_mode: RESTORE_DEFAULT_ON
@@ -218,7 +238,7 @@ switch:
 
   - platform: template
     id: wake_enabled
-    name: "Wake on Controller"
+    name: "Controller Wake"
     icon: mdi:controller
     optimistic: true
     restore_mode: RESTORE_DEFAULT_ON
@@ -241,7 +261,7 @@ button:
       - script.execute: { id: press_power, ms: !lambda "return ${short_press_ms};" }
 
   - platform: template
-    name: "Force Off"
+    name: "PC Force Off"
     icon: mdi:power-plug-off
     entity_category: config
     on_press:
@@ -249,7 +269,7 @@ button:
 
   # Easiest way to fill the list: with the PC off, switch the controller on, then press this.
   - platform: template
-    name: "Allow Last Seen Controller"
+    name: "Controller Allow Last Seen"
     icon: mdi:controller-classic
     entity_category: config
     on_press:
@@ -270,7 +290,7 @@ button:
           ESP_LOGW("setup", "All 4 controller slots are full: clear one first");
 
   - platform: template
-    name: "Clear Controllers"
+    name: "Controller Clear All"
     icon: mdi:playlist-remove
     entity_category: config
     on_press:
@@ -509,7 +529,7 @@ script:
 # ---------------------------------------------------------------------------
 # PC state (motherboard PWR LED through opto U3)
 
-# Sleep Detection decides what a power LED that stays dark means. "Inferred" asks what the light bar
+# PC Sleep Detection decides what a power LED that stays dark means. "Inferred" asks what the light bar
 # bridge last said (see dark_means_asleep()), "Power LED" always says off. A blinking LED means
 # asleep in both.
 
@@ -517,7 +537,7 @@ globals:
   # The PC State before the current one; empty until the first.
   - id: pc_was
     type: std::string
-  # When Force Off was last pressed, 0 = never.
+  # When PC Force Off was last pressed, 0 = never.
   - id: force_off_ms
     type: uint32_t
     initial_value: "0"
@@ -876,7 +896,7 @@ text:
 number:
   - platform: template
     id: wake_guard
-    name: "Wake Guard Time"
+    name: "Controller Wake Guard Time"
     icon: mdi:timer-sand
     entity_category: config
     unit_of_measurement: s
@@ -998,7 +1018,7 @@ select:
   # What a dark power LED means. See "PC state" above.
   - platform: template
     id: sleep_detection
-    name: "Sleep Detection"
+    name: "PC Sleep Detection"
     icon: mdi:power-sleep
     entity_category: config
     optimistic: true

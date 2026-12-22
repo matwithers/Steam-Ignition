@@ -1,10 +1,13 @@
-# Linux (phase 2): SteamOS light bar
+# Linux: SteamOS light bar
 
 Lets SteamOS drive the C0M4T Ignition LED bar as if it were the light bar on Valve's Steam
 Machine. **No kernel module, no OpenRGB, nothing to rebuild after a SteamOS update.**
 
 > **Status: working on a real PC.** With no kernel module loaded, Steam (Big Picture) drives the
 > stand-in files, and its colours and effects show on the bar through the service and the board.
+> The install was still in place and running after a SteamOS update (to 3.9.10). The light bar's own looks for
+> sleep and wake (bridge v4) are not working on hardware yet, see
+> [the firmware README](../firmware/README.md#power-and-sleep-hooks).
 
 ## Files
 
@@ -82,11 +85,13 @@ DevKit's auto-reset circuit restarts the ESP32 when those lines change. Linux ra
 on the very first open, which may restart the board once per boot; that is harmless (the power
 button output is off by default).
 
-## Things to check on a real PC
+## Worth knowing
 
-- ~~Does Steam show the light bar settings with the stand-in files?~~ Yes (Big Picture, Dec 2026).
-- ~~Does Steam replace each file's contents?~~ No: it writes C strings (`0 255 59\0`) over the old
-  contents without truncating, so the bridge reads up to the first NUL.
+Steam writes C strings (`0 255 59\0`) over a file's old contents without truncating it, so the bridge
+reads up to the first NUL.
+
+## Still to check on a real PC
+
 - Does the board hear `SLEEP` and `BYE off`? `journalctl -u c0m4t-lightbar -b -1` after a shutdown should end
   with "Told the board: stopping (off)".
 - Does opening the port restart the board? (Watch Home Assistant's uptime when the service starts.)

@@ -7,7 +7,7 @@ GitHub Pages. Boards check that manifest and Home Assistant offers the update.
 This uses ESPHome's own reusable workflows (`esphome/workflows`), the same setup as the
 official ESPHome project template.
 
-## One-time setup
+## One-time setup (done)
 
 1. **Make the repository public.** The install page, the update manifest and the
    update checks and Device Builder "Take Control" fetch from GitHub without a login.
@@ -24,7 +24,7 @@ If the repository or owner name changes, update `update.source` in
 
 ## Each release
 
-1. Merge changes to `main`. **Release Drafter** opens or updates a draft release with a
+1. Push changes to `main`. **Release Drafter** opens or updates a draft release with a
    version like `27.1.0` (year.month.number), and **Build** compiles the firmware and attaches
    it to the draft.
 2. Wait for **Build** to finish and the "DO NOT PUBLISH THIS RELEASE YET" notice to disappear

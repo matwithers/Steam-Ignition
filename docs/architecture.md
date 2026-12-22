@@ -13,25 +13,24 @@ The only direct signal is the motherboard **PWR LED** header, read on GPIO34 thr
 | Asleep (S3, suspend to RAM) | Blinking, dim (PWM), or off | Set by the motherboard/BIOS. Many boards let you choose. |
 | Off (S5) or hibernated (S4) | Off | |
 
-The prototype uses `delayed_off: 3s`, which hides blinking (a slow blink still reads as "on")
-and cannot tell "asleep" from "off" on boards whose LED goes dark in sleep.
-
-**Plan for phase 1:** a small state machine in the firmware, published to Home Assistant as a
-`text_sensor` ("On", "Sleeping", "Off", "Unknown") plus a simple `binary_sensor` "PC Power".
+A small state machine in the firmware publishes this to Home Assistant as a `text_sensor` **PC State**
+("On", "Sleeping", "Off") plus a simple `binary_sensor` **PC Power**.
 
 - Count LED edges. If the LED toggled in the last few seconds it is blinking, so the PC is
   **Sleeping**. Steady on is **On**. Steady off for longer than the blink period is **Off**.
 - If a PC dims rather than blinks, the opto sees a PWM signal: same edge counting works, with a
   short filter.
 - For boards where the LED is simply off in sleep, the light bar bridge on the PC gives a second
-  signal (**Sleep Detection** "Inferred", the default):
+  signal (**PC Sleep Detection** "Inferred", the default):
   - At shutdown systemd stops the bridge, which sends `BYE off` (`BYE reboot` for a restart,
     `BYE stop` when only the bridge is stopped). Before sleep, `c0m4t-lightbar-sleep.service`
     (ordered before `sleep.target`) has it send `SLEEP`. Any later settings line cancels both.
   - The LED goes dark: after a goodbye the PC is **Off**. Without one the bridge was only frozen, so
-    it is **Sleeping**. If the bridge hasn't been heard from since power-on, or **Force Off** was
+    it is **Sleeping**. If the bridge hasn't been heard from since power-on, or **PC Force Off** was
     pressed, it is **Off**.
   - A crash, a mains cut or holding the case button leaves no goodbye, so it reads as Sleeping.
+  - This is what the test PC uses: its AMI BIOS has no option for the power LED in sleep, and the LED
+    goes dark.
   - Without the bridge, or with one older than v4, it works like "Power LED": dark is always Off.
 
 **Hooks.** Each change of state fires **PC Event** (`power_on`, `power_off`, `sleep`, `wake`), once
@@ -48,13 +47,13 @@ U2 shorts the motherboard PWR SW pins while GPIO25 is high.
   releasing it, so a crash or reboot cannot leave the button held.
 - Home Assistant gets:
   - `button` **Power** (short press)
-  - `button` **Force Off** (long press, in the config section so it is not pressed by accident)
+  - `button` **PC Force Off** (long press, in the config section so it is not pressed by accident)
   - `switch` **PC** whose state follows the sensed state: turn on = short press only if Off or
     Sleeping; turn off = short press only if On (the OS then shuts down or sleeps per its settings).
 - **Case button and case LED** are wired in hardware (J1 and JP3, see `hardware.md`). The case
   button works even if the ESP32 is off or crashed. The firmware does not touch them.
 - If JP1/JP2 are removed ("manual only"), presses from the firmware do nothing. The firmware
-  can't detect that, so the HA docs should mention it.
+  can't detect that.
 
 ## 3. Waking the PC from a controller
 
@@ -79,8 +78,7 @@ by **paging** the host's address.
   address. If that address is on the allowed list (or the list is empty), it fires
   `on_controller_detected`, which presses power. It then rejects or drops the link, so the
   controller keeps trying and connects to the PC once its Bluetooth is up.
-- The prototype's `classic_bt_scanner` did this with the `BR_EDR_ONLY` controller mode. Phase 1's
-  `controller_wake` component does it in dual mode, alongside BLE.
+- The `controller_wake` component does this in dual mode, alongside BLE.
 
 ### BLE controllers
 Xbox Series X|S controllers and some newer controllers use **Bluetooth Low Energy**. When
@@ -89,8 +87,8 @@ controller's address is enough to detect them, with no spoofing needed. Some BLE
 send *directed* adverts addressed to the host, which only a radio with the host's address
 receives: spoofing the address covers those too.
 
-The prototype config ran the ESP32 in `BR_EDR_ONLY` mode, so Xbox controllers could not wake the
-PC. Phase 1 runs in dual mode (`BTDM`) and scans BLE as well.
+The ESP32 runs in dual mode (`BTDM`) and scans BLE as well, unless **Controller Wake BLE** is off.
+BLE wake hasn't been tested with a real controller yet.
 
 ### Rules
 - **Spoof only while the PC is Off or Sleeping.** As soon as the PC is On, Bluetooth on the ESP32
@@ -99,39 +97,45 @@ PC. Phase 1 runs in dual mode (`BTDM`) and scans BLE as well.
   the PC goes off. Otherwise a controller that is still on, or still reconnecting, turns the PC
   straight back on.
 - **Allowed list.** Only controllers on the list wake the PC. Configured in HA as four `text` slots,
-  Controller 1 to 4. The PC's address is also a `text` entity. In phase 2 the PC can
-  send both automatically over USB (read from `/var/lib/bluetooth/`).
-- A `switch` **Wake on Controller** turns the feature on/off. A `text_sensor` shows the last
+  Controller 1 to 4. The PC's address is also a `text` entity. The PC could
+  send both over USB (read from `/var/lib/bluetooth/`); that isn't built.
+- A `switch` **Controller Wake** turns the feature on/off. A `text_sensor` shows the last
   controller that woke the PC.
 
 ### Implementation and memory
 Wi-Fi, the ESPHome API and Bluedroid with Classic **and** BLE would use most of the original
 ESP32's RAM. So `controller_wake` (in `firmware/components/`) uses **no Bluetooth host stack**:
 it drives the controller directly over HCI (VHCI) in dual mode. It only needs a handful of
-commands: page scan on, LE passive scan on, reject connection request. The phase 1 build uses
-45% of static RAM.
+commands: page scan on, LE passive scan on, reject connection request.
 
 ## 4. Home Assistant integration
 
-The device is a normal ESPHome node: adopt it in the ESPHome Device Builder add-on, then it shows
-up in Home Assistant with:
+The device is a normal ESPHome node. Home Assistant discovers it once it is on Wi-Fi; the Device
+Builder is optional. HA sorts each section of the device page by name, so names start with what they
+belong to (Controller, Light Bar, Night Mode, PC). ESPHome can't group or hide entities at run time,
+so the everyday light bar controls are also on a dashboard card, `home-assistant/light-bar-card.yaml`.
+
+ESPHome saves a setting under a hash of its entity's name. The settings renamed in December 2026 are
+copied from their old names at boot, before they load (`on_boot`, priority 1100).
+
+The entities:
 
 | Entity | Type | Purpose |
 |---|---|---|
 | PC State | text_sensor | On / Sleeping / Off |
 | PC Power | binary_sensor | On or not |
 | PC | switch | Turn on / shut down by state |
-| Power | button | Short press |
-| Force Off | button | Long press (config section) |
+| Power Button | button | Short press |
+| PC Force Off | button | Long press (config section) |
 | PC Event | event | power_on / power_off / sleep / wake, for automations |
-| Sleep Detection | select | Inferred / Power LED: what a dark power LED means (config) |
+| PC Sleep Detection | select | Inferred / Power LED: what a dark power LED means (config) |
 | Light Bar at Power On, Power Off, Sleep, Wake | light | Optional look for each; off = none (config) |
-| Wake on Controller | switch | Enable controller wake |
-| Wake on BLE Controllers | switch | Also scan BLE; off = Classic only (config) |
+| Controller Wake | switch | Enable controller wake |
+| Controller Wake BLE | switch | Also scan BLE; off = Classic only (config) |
 | PC Bluetooth Address | text | Address to spoof (config) |
 | Controller 1-4 | text | Up to 4 allowed controllers (config) |
-| Allow Last Seen Controller | button | Adds the last controller seen to a free slot (config) |
-| Wake Guard Time | number | Seconds to ignore controllers after power off (config) |
+| Controller Allow Last Seen | button | Adds the last controller seen to a free slot (config) |
+| Controller Wake Guard Time | number | Seconds to ignore controllers after power off (config) |
 | Light Bar LEDs | number | LEDs on the bar, 1 to 120 (config). The strip is built for 120; only the first N are sent |
 | Night Mode | select | Off / Scheduled / Sunset to Sunrise (HA's `sun.sun`) / On: dims the bar whoever controls it |
 | Night Mode Start, End | datetime (time) | Schedule, in HA's time zone (config) |
@@ -141,14 +145,18 @@ up in Home Assistant with:
 | Light Bar Bridge | text_sensor | Bridge version on the PC compared with the firmware's (diagnostic) |
 | Light Bar Speed | number | Speed of the effects run from HA, 1 to 100 % |
 | Light Bar Brightness | number | The light's own brightness as a slider; the two stay in step |
-| Use Light Bar Bridge | switch | Off for a PC without the bridge: HA control, and nothing reports it missing (config) |
-| Status Animations | switch | Waking, refused and failed boot animations on the bar (config) |
+| Light Bar Use Bridge | switch | Off for a PC without the bridge: HA control, and nothing reports it missing (config) |
+| Light Bar Status Animations | switch | Waking, refused and failed boot animations on the bar (config) |
 | USB Link | text_sensor | Light bar link in words; counts go to the logs, because HA's Activity lists every change of a text sensor (diagnostic) |
-| Debug Logging | switch | VERBOSE logs for controller wake, light bar link, PC state (config) |
+| Debug Logging | switch | VERBOSE logs for controller wake, light bar link, PC state (diagnostic) |
+| SteamOS Light Bar | text_sensor | What SteamOS last asked for (diagnostic) |
+| Setup Status | text_sensor | What still needs setting up, or Ready |
+| Allowed Controllers, Last Bluetooth Device Seen, Controller Wake Status, Power LED | sensors | For troubleshooting (diagnostic) |
+| Firmware | update | New releases (ready-made firmware only) |
 | Last Wake Controller | text_sensor | Diagnostic |
 | Light Bar | light | The ARGB bar, with effects. Under SteamOS control it mirrors Steam's on/off, colour and brightness |
 
-## 5. The LED bar (phase 2)
+## 5. The LED bar
 
 ### What Steam does on a real Steam Machine
 On Valve's Steam Machine, the front light bar is 17 RGB LEDs behind the embedded controller. The
@@ -161,14 +169,14 @@ on Valve hardware (DMI check), so on a DIY build nothing appears and Steam has n
 
 ### Our approach (no OpenRGB, no kernel module)
 Rebuilding a kernel module (`leds-valve-shim`) after every SteamOS kernel update was the pain
-with earlier setups, so phase 2 stays entirely in user space:
+with earlier setups, so this stays entirely in user space:
 
 1. **Stand-in light bar files.** Steam runs as the desktop user and just writes text files in
    `/sys/class/leds/valve-leds*/` (Bazzite only makes them writable with a udev rule). The bridge
    builds a tmpfs copy of `/sys/class/leds` (real LEDs as links, plus `valve-leds[0..16]` as
    ordinary 0666 files with the driver's names and starting values) and bind-mounts it over
-   `/sys/class/leds` before the desktop starts. Untested: whether Steam is happy with plain
-   files, or looks the LEDs up through udev and ignores them.
+   `/sys/class/leds` before the desktop starts. Steam is happy with plain files: it drives them in Big Picture with no
+   kernel module loaded, and the install was still in place after a SteamOS update (to 3.9.10).
 2. **Bridge service** (`linux/c0m4t-lightbar.py`, Python stdlib only, systemd, installed in
    `/var/lib` and `/etc`, which SteamOS updates keep): polls the files about 30 times a second and
    sends Steam's settings to the board when they change (and every 2 s).
@@ -206,13 +214,14 @@ with earlier setups, so phase 2 stays entirely in user space:
    The bar's SATA power sets what is possible: nothing shows while the PC is off, so a refused
    controller is remembered and shown at the next power-on, and a PC that gets no power at all
    can't be shown as failed. "Failed" means no message from the bridge 3 minutes after power-on,
-   on a PC that has run the bridge and with **Use Light Bar Bridge** on.
+   on a PC that has run the bridge and with **Light Bar Use Bridge** on.
 
    **Looks** for power on, power off, sleep and wake are drawn the same way. Each is a light
    entity with no output (`bar_status/light.py`), so HA offers its usual colour, brightness and
    effect controls; on = use the look. The power-on and wake looks replace the blue pulse and end
    when the bridge is heard from (at least 4 s, or 30 s without a bridge), or when the bar is
-   changed in HA under HA control. The power-off and sleep looks have to show *before* the bar loses
+   changed in HA under HA control. **Not working on hardware yet:** in the first test the sleep and
+   wake looks didn't show and the bar's timing around sleep got worse. The power-off and sleep looks have to show *before* the bar loses
    power, so they start on the bridge's `BYE off` and `SLEEP`. Suspend is quick, so the board asks
    for 2 s (`hold=` in its hello, 0 with no sleep look) and the sleep service waits that long.
 
@@ -225,13 +234,6 @@ with earlier setups, so phase 2 stays entirely in user space:
    nearest of these (it would otherwise go on following Steam).
 
 ### The prototype's approach
-The prototype has a `steam_bar_composer` component driven by a Home Assistant action
-(`composer_command`) over Wi-Fi, with commands like `SEQ PLAY` and `OFF`. That works without any
-PC software but depends on Wi-Fi and Home Assistant being up, and SteamOS does not know about it.
-Phase 2 keeps the composer's rendering ideas but feeds it from the PC over USB.
-
-### Open points for phase 2
-- Confirm whether Steam shows the light bar settings on non-Valve hardware with only the shim, or
-  whether it also checks DMI vendor/product.
-- Whether Steam accepts the stand-in files (`sudo python3 linux/c0m4t-lightbar.py --watch`).
-- If not: fall back to a DKMS kernel module, with the rebuild pain that brings.
+The prototype had a `steam_bar_composer` component driven by a Home Assistant action
+(`composer_command`) over Wi-Fi, with commands like `SEQ PLAY` and `OFF`. That needed Wi-Fi and Home
+Assistant to be up, and SteamOS didn't know about it, so it was replaced by the USB link above.

@@ -11,22 +11,29 @@ Needs **ESPHome 2026.12 or newer**.
 | `components/bar_effects/` | External component: the light bar effects run from HA |
 | `components/bar_status/` | External component: status animations and the power and sleep looks on the light bar |
 | `components/controller_wake/` | External component: wakes the PC when a paired controller is switched on |
+| `components/lightbar_link/` | External component: the USB link from the PC's light bar bridge, and Steam's effects |
+| `../home-assistant/light-bar-card.yaml` | A dashboard card for the light bar, see [Dashboard card](#dashboard-card) |
 | `reference/steam-machine-control.yaml` | First prototype config, kept unchanged for reference |
 
 ## What you get in Home Assistant
 
+Home Assistant sorts each section of the device page by name, so in Configuration the settings are
+grouped by how their names start: **Controller** (who can wake the PC, and when), **Light Bar**,
+**Night Mode** and **PC**. For everyday use, the [dashboard card](#dashboard-card) has the light bar
+controls in one place.
+
 | Entity | Type | What |
 |---|---|---|
-| PC State | text sensor | On / Sleeping / Off |
+| PC State | text sensor | On / Sleeping / Off. Sleeping needs the light bar bridge on the PC, or a power LED that blinks in sleep: see PC Sleep Detection |
 | PC Power | binary sensor | On or not |
 | PC Event | event | Fires `power_on`, `power_off`, `sleep` or `wake`, for automations. See [Power and sleep hooks](#power-and-sleep-hooks) |
 | PC | switch | Turn on: presses power if the PC is off or asleep. Turn off: presses power once if it is on (the OS decides shut down or sleep). |
-| Power Button | button | Short press (250 ms) |
+| Power Button | button | Short press (250 ms). If presses do nothing, check that jumpers JP1 and JP2 are fitted on the board |
 | Light Bar | light | The ARGB bar, with effects. Only lights while the PC is on (it runs from SATA power). Effect **SteamOS** shows what Steam set (needs `linux/` on the PC); the entity then shows it too, see [The light bar in automations](#the-light-bar-in-automations). |
 | Light Bar Control | select (config) | **SteamOS**: the bar follows Steam whenever the PC is on, starting from the last settings it remembers. You can still change it from HA, but the next change in Steam takes it back. **Home Assistant**: the bar is HA's, whatever Steam sends. It carries on with the nearest effect to Steam's until you change it. See [Effects from Home Assistant](#effects-from-home-assistant) |
 | Light Bar Speed | number | Speed of the effects run from HA, 1 to 100 % (default 50 %). Every 25 % doubles or halves it. The SteamOS effect keeps the speed set in Steam |
 | Light Bar Brightness | number | The **Light Bar** light's brightness, 1 to 100 %, as a slider next to the speed. The two stay in step. Moving it while the bar is off sets the brightness for next time. Under SteamOS control it shows Steam's brightness, and the next change in Steam takes it back |
-| Use Light Bar Bridge | switch (config) | On by default. Switch it off if the PC doesn't run the light bar bridge (`linux/`): Light Bar Control changes to Home Assistant, there's no red failed boot pulse, and the bridge and USB Link sensors say "Not used". Choosing SteamOS in Light Bar Control switches it back on |
+| Light Bar Use Bridge | switch (config) | On by default. Switch it off if the PC doesn't run the light bar bridge (`linux/`): Light Bar Control changes to Home Assistant, there's no red failed boot pulse, and the bridge and USB Link sensors say "Not used". Choosing SteamOS in Light Bar Control switches it back on |
 | Night Mode | select | Dims the light bar (or switches it off) whoever controls it, Steam included. **Off**, **Scheduled** (between Night Mode Start and End), **Sunset to Sunrise** (HA's sun) or **On** (for your own HA automations). See [Night mode](#night-mode) |
 | Night Mode Active | binary sensor | On while night mode is dimming the bar |
 | Night Mode Start, Night Mode End | time (config) | When scheduled night mode starts and ends (default 22:00 to 07:00), in Home Assistant's time zone. Start after End means overnight; the same time means never |
@@ -37,28 +44,65 @@ Needs **ESPHome 2026.12 or newer**.
 | USB Link | diagnostic | The light bar link from the PC: Working, Garbled data from the PC, or Nothing from the PC. Keeps its last answer while the PC is off or booting, and waits 90 s before saying the link is gone. Byte and message counts are in the logs |
 | Firmware | update | New releases, one click to install |
 | Setup Status | text sensor | What still needs setting up, or Ready |
-| Wake on Controller | switch (config) | Turn controller wake on or off |
-| Wake on BLE Controllers | switch (config) | Also listen for BLE controllers (Xbox Series and similar). On by default. If all your controllers are Classic Bluetooth (DualSense, 8BitDo, Switch Pro), you can switch it off so the radio only listens for Classic |
+| Controller Wake | switch (config) | Turn controller wake on or off |
+| Controller Wake BLE | switch (config) | Also listen for BLE controllers (Xbox Series and similar). On by default. If all your controllers are Classic Bluetooth (DualSense, 8BitDo, Switch Pro), you can switch it off so the radio only listens for Classic |
 | PC Bluetooth Address | text (config) | The PC's Bluetooth address, which the board takes on while the PC is off or asleep |
 | Controller 1 to 4 | text (config) | Up to 4 controllers allowed to wake the PC, one address per box. All empty = any controller paired with the PC |
-| Allow Last Seen Controller | button (config) | Puts the last controller that called the PC into the first empty slot |
-| Clear Controllers | button (config) | Empties all 4 slots |
-| Wake Guard Time | number (config) | Seconds to ignore controllers after the PC turns off (default 60) |
+| Controller Allow Last Seen | button (config) | Puts the last controller that called the PC into the first empty slot |
+| Controller Clear All | button (config) | Empties all 4 slots |
+| Controller Wake Guard Time | number (config) | Seconds to ignore controllers after the PC turns off (default 60) |
 | Light Bar LEDs | number (config) | How many LEDs the light bar has (default 28, up to 120). Steam's 17 zones and the HA effects stretch across them. Takes effect straight away and is kept across restarts |
 | Light Bar at Power On, Power Off, Sleep, Wake | lights (config) | An optional look for the bar at each of these moments. On = show it, off (the default) = no look. See [Power and sleep hooks](#power-and-sleep-hooks) |
-| Sleep Detection | select (config) | How sleep is told from off when the power LED goes dark. **Inferred** (default): from what the light bar bridge last said. **Power LED**: dark is always off. A blinking LED means asleep in both |
-| Status Animations | switch (config) | The waking, refused and failed boot animations on the light bar. On by default. See [Status animations](#status-animations) |
-| Force Off | button (config) | 6 second press, hardware force off |
-| Debug Logging | switch (config) | More detail in the logs for controller wake, the light bar link and PC state. Off by default, kept across restarts. See [Debug logging](#debug-logging) |
+| PC Sleep Detection | select (config) | How sleep is told from off when the power LED goes dark. **Inferred** (default): from what the light bar bridge last said. **Power LED**: dark is always off. A blinking LED means asleep in both |
+| Light Bar Status Animations | switch (config) | The waking, refused and failed boot animations on the light bar. On by default. See [Status animations](#status-animations) |
+| PC Force Off | button (config) | 6 second press, hardware force off |
+| Debug Logging | switch (diagnostic) | More detail in the logs for controller wake, the light bar link and PC state. Off by default, kept across restarts. See [Debug logging](#debug-logging) |
 | Allowed Controllers | diagnostic | The list as the board understood it, and a warning if an address was mistyped |
 | Power LED, Last Wake Controller, Last Bluetooth Device Seen, Controller Wake Status | diagnostic | For troubleshooting |
+
+### Renamed settings
+
+In December 2026, after release 26.12.1, these were renamed so that related settings sit together.
+Their saved values carry over. Home Assistant sees each one as a new entity, so **change the entity
+id in any automation, script or dashboard that uses an old one**.
+
+| Old name | New name | New entity id |
+|---|---|---|
+| Allow Last Seen Controller | Controller Allow Last Seen | `button.…_controller_allow_last_seen` |
+| Clear Controllers | Controller Clear All | `button.…_controller_clear_all` |
+| Wake on Controller | Controller Wake | `switch.…_controller_wake` |
+| Wake on BLE Controllers | Controller Wake BLE | `switch.…_controller_wake_ble` |
+| Wake Guard Time | Controller Wake Guard Time | `number.…_controller_wake_guard_time` |
+| Status Animations | Light Bar Status Animations | `switch.…_light_bar_status_animations` |
+| Use Light Bar Bridge | Light Bar Use Bridge | `switch.…_light_bar_use_bridge` |
+| Force Off | PC Force Off | `button.…_pc_force_off` |
+| Sleep Detection | PC Sleep Detection | `select.…_pc_sleep_detection` |
+
+**Debug Logging** kept its name and moved to Diagnostic. Home Assistant moves it the next time it
+restarts or the device is reloaded.
+
+### Dashboard card
+
+[`home-assistant/light-bar-card.yaml`](../home-assistant/light-bar-card.yaml) puts the light bar's
+colour, brightness, effect and speed on one card, with Light Bar Control and Night Mode below. (HA's
+own light window can't show the speed.) The night brightness only shows while Night Mode isn't Off,
+and the start and end times only when it is Scheduled. It uses HA's built-in cards, so there is
+nothing else to install. Tested with Home Assistant 2026.12.
+
+![The light bar card](../docs/img/light-bar-card.png)
+
+1. Open a dashboard and choose **Edit dashboard** (the pencil), then **Add card**.
+2. Pick **Manual** and paste in the whole file.
+3. If your entity ids don't start with `c0m4t_ignition` (they follow the device's name), replace
+   `c0m4t_ignition` everywhere in it. To see yours, open **Light Bar** and its settings (the cog).
+4. **Save**.
 
 ### Effects from Home Assistant
 
 Set **Light Bar Control** to "Home Assistant" and the bar is HA's, with or without the light bar
 bridge on the PC. Pick the effect, colour and brightness on the **Light Bar** light, and the speed
 with **Light Bar Speed**. Brightness is also on the device page as **Light Bar Brightness**, next to
-the speed. If the PC doesn't have the bridge at all, switch **Use Light Bar Bridge**
+the speed. If the PC doesn't have the bridge at all, switch **Light Bar Use Bridge**
 off instead; that changes Light Bar Control too.
 
 ![The effects, with a blue light colour](../docs/img/effects.webp)
@@ -174,11 +218,16 @@ effects run at **Light Bar Speed**.
 | Power Off | From when the PC starts to shut down until it is off. Not for a restart |
 | Sleep | For 2 seconds before the PC sleeps. The PC waits for it, so sleep takes 2 seconds longer |
 
+> **Not working on hardware yet.** In the first test on a real PC (December 2026) the sleep and wake
+> looks didn't show, the bar went dark sooner than before when going to sleep, and took longer to
+> come back on waking. This is being looked into. The looks are off by default, and PC Event doesn't
+> depend on them.
+
 - Power Off and Sleep looks need the light bar bridge (v4 or newer), as the bar loses power once the
   PC is off or asleep.
 - Night mode dims the looks. If the bar is switched off, they don't show.
 
-**Sleep Detection** "Inferred" also needs bridge v4. The bridge says goodbye at shutdown but is only
+**PC Sleep Detection** "Inferred" also needs bridge v4. The bridge says goodbye at shutdown but is only
 frozen in sleep, so a dark LED without a goodbye means asleep. A crash, a mains cut or holding the
 case's power button leaves no goodbye either, so those show as Sleeping until the PC is next
 switched on. If your power LED blinks in sleep, "Power LED" gets those right too.
@@ -202,7 +251,7 @@ Short animations over whatever the bar is showing, from Steam or HA:
   because the bar is dark then too.
 - It can't tell a failed boot from anything else that doesn't run the bridge, such as Windows, the
   BIOS setup screen, or an uninstalled bridge. If the PC no longer runs the bridge, switch
-  **Use Light Bar Bridge** off: the red pulse stops and the other animations stay.
+  **Light Bar Use Bridge** off: the red pulse stops and the other animations stay.
 
 ## Install (no YAML, no Device Builder)
 
@@ -251,8 +300,8 @@ Press the DevKit's **EN** button to restart the board.
 
 ### Limits
 - Home Assistant's add dialog only asks for a name and area. The Bluetooth addresses live on the
-  device page, with **Setup Status** as the reminder. In phase 2 the SteamOS service sends the
-  PC's Bluetooth address to the board over USB, so that step goes away.
+  device page, with **Setup Status** as the reminder. The light bar bridge doesn't send the PC's
+  address to the board (it's an optional item on the [roadmap](../README.md#roadmap)).
 
 ## For developers
 
@@ -268,7 +317,7 @@ Build locally: `pip install "esphome>=2026.12"`, then `esphome run c0m4t-ignitio
 Releases are built by GitHub Actions; see [../RELEASING.md](../RELEASING.md).
 
 ### Debug logging
-Switch on **Debug Logging** on the device page (Configuration section) to get much more detail,
+Switch on **Debug Logging** on the device page (Diagnostic section) to get much more detail,
 with no reflash. It stays on after a restart until you switch it off. Turn it off when you're
 done: it is chatty.
 
@@ -301,7 +350,7 @@ it; a new tag needs adding to the switch's `on_turn_on` / `on_turn_off`.
 3. In Home Assistant, set **PC Bluetooth Address** to it, for example `12:34:56:78:9A:BC`.
 4. Optional: limit which controllers can wake the PC (up to 4). The easy way, per controller:
    switch the PC off, wait for the guard time, switch the controller on, then press
-   **Allow Last Seen Controller**. Or type addresses into **Controller 1** to **4**
+   **Controller Allow Last Seen**. Or type addresses into **Controller 1** to **4**
    (`bluetoothctl devices` on the PC lists them). Any of `12:34:56:AB:CD:EF`, `12-34-56-ab-cd-ef`
    or `123456ABCDEF` works. **Allowed Controllers** shows what the board understood.
    Leave all four empty to let any controller paired with the PC wake it.
@@ -321,11 +370,12 @@ it; a new tag needs adding to the switch's `on_turn_on` / `on_turn_off`.
 - The controller may give up before the PC has booted. If it doesn't connect, press its home
   button again once the PC is up.
 
-### Known limits (needs testing on the real board)
+### Known limits
 - Telling **Sleeping** from **Off** needs the light bar bridge, or a motherboard whose power LED
   blinks or dims in sleep (see [Power and sleep hooks](#power-and-sleep-hooks)). Without either, sleep
   shows as Off. Controller wake works either way.
-- The Bluetooth address change has been compile-checked, not yet tested on hardware.
+- Tested on hardware with two 8BitDo Ultimate 2C controllers (Classic Bluetooth). BLE controllers
+  (Xbox) haven't been tested yet.
 
 ## How `controller_wake` works
 

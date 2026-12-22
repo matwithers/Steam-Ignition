@@ -23,9 +23,20 @@ and cannot tell "asleep" from "off" on boards whose LED goes dark in sleep.
   **Sleeping**. Steady on is **On**. Steady off for longer than the blink period is **Off**.
 - If a PC dims rather than blinks, the opto sees a PWM signal: same edge counting works, with a
   short filter.
-- For boards where the LED is simply off in sleep, add a second signal later: the PC's USB
-  serial link (phase 2) can send "going to sleep" / "shutting down" just before it happens
-  (systemd sleep hooks), and the firmware remembers which one it heard last.
+- For boards where the LED is simply off in sleep, the light bar bridge on the PC gives a second
+  signal (**Sleep Detection** "Inferred", the default):
+  - At shutdown systemd stops the bridge, which sends `BYE off` (`BYE reboot` for a restart,
+    `BYE stop` when only the bridge is stopped). Before sleep, `c0m4t-lightbar-sleep.service`
+    (ordered before `sleep.target`) has it send `SLEEP`. Any later settings line cancels both.
+  - The LED goes dark: after a goodbye the PC is **Off**. Without one the bridge was only frozen, so
+    it is **Sleeping**. If the bridge hasn't been heard from since power-on, or **Force Off** was
+    pressed, it is **Off**.
+  - A crash, a mains cut or holding the case button leaves no goodbye, so it reads as Sleeping.
+  - Without the bridge, or with one older than v4, it works like "Power LED": dark is always Off.
+
+**Hooks.** Each change of state fires **PC Event** (`power_on`, `power_off`, `sleep`, `wake`), once
+the power LED confirms it, so restarting the bridge or the PC fires nothing. The first state after
+the board itself starts fires nothing either. For the light bar looks see section 5.
 
 ## 2. Pressing the power button
 
@@ -112,6 +123,9 @@ up in Home Assistant with:
 | PC | switch | Turn on / shut down by state |
 | Power | button | Short press |
 | Force Off | button | Long press (config section) |
+| PC Event | event | power_on / power_off / sleep / wake, for automations |
+| Sleep Detection | select | Inferred / Power LED: what a dark power LED means (config) |
+| Light Bar at Power On, Power Off, Sleep, Wake | light | Optional look for each; off = none (config) |
 | Wake on Controller | switch | Enable controller wake |
 | Wake on BLE Controllers | switch | Also scan BLE; off = Classic only (config) |
 | PC Bluetooth Address | text | Address to spoof (config) |
@@ -193,6 +207,14 @@ with earlier setups, so phase 2 stays entirely in user space:
    controller is remembered and shown at the next power-on, and a PC that gets no power at all
    can't be shown as failed. "Failed" means no message from the bridge 3 minutes after power-on,
    on a PC that has run the bridge and with **Use Light Bar Bridge** on.
+
+   **Looks** for power on, power off, sleep and wake are drawn the same way. Each is a light
+   entity with no output (`bar_status/light.py`), so HA offers its usual colour, brightness and
+   effect controls; on = use the look. The power-on and wake looks replace the blue pulse and end
+   when the bridge is heard from (at least 4 s, or 30 s without a bridge), or when the bar is
+   changed in HA under HA control. The power-off and sleep looks have to show *before* the bar loses
+   power, so they start on the bridge's `BYE off` and `SLEEP`. Suspend is quick, so the board asks
+   for 2 s (`hold=` in its hello, 0 with no sleep look) and the sleep service waits that long.
 
 8. **Effects from HA** (`bar_effects` component): one addressable_lambda effect each, drawn by
    `effects.h`, which has no ESPHome in it, so it can be tested and previewed on a PC. An LED's

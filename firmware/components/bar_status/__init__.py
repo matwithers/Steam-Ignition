@@ -9,6 +9,10 @@
   was switched on. Only on PCs that have run the bridge before. Ends when the bridge is heard from
   or the PC goes off.
 
+* Looks: chosen in Home Assistant, one each for when the PC powers on, wakes, powers off and goes to
+  sleep (light.py). The first two show until the PC's bridge is heard from, in place of the blue
+  pulse; the last two from the bridge's warning until the bar loses power.
+
 They are drawn straight to the strip, over whatever the light shows, so the light entity (and
 its mirror of Steam in Home Assistant) is not touched. status_logic.h decides what to show.
 """
@@ -20,7 +24,7 @@ import esphome.config_validation as cv
 from esphome.const import CONF_ID, CONF_LIGHT_ID
 
 CODEOWNERS = ["@matwithers"]
-DEPENDENCIES = ["light", "lightbar_link"]
+DEPENDENCIES = ["bar_effects", "light", "lightbar_link"]
 
 CONF_LINK_ID = "link_id"
 CONF_BOOT_TIMEOUT = "boot_timeout"

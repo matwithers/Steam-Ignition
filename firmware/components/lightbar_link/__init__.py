@@ -18,6 +18,10 @@ The bridge adds "v=<n>" (its BRIDGE_VERSION) to each line, and the board's hello
 linux/c0m4t-lightbar.py at build time, so the two can't drift apart; bridge_status() turns the
 comparison into text for Home Assistant.
 
+The bridge also says "SLEEP" just before the PC sleeps and "BYE off", "BYE reboot" or "BYE stop"
+when it is stopped, so dark_means_asleep() can tell sleep from off once the power LED is dark. The
+hello's "hold=<ms>" is how long the PC should wait before it sleeps, for the bar's sleep look.
+
 Use it from an addressable_lambda light effect:  id(steamos_bar).render(it);
 """
 

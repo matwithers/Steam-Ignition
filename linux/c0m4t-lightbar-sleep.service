@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+[Unit]
+Description=Tell the C0M4T Ignition board that the PC is going to sleep
+# sleep.target comes before every kind of sleep, and systemd waits for this first.
+Before=sleep.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /var/lib/c0m4t-ignition/c0m4t-lightbar.py --going-to-sleep
+TimeoutStartSec=8
+
+[Install]
+WantedBy=sleep.target

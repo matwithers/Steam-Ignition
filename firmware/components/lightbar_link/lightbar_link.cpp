@@ -116,8 +116,9 @@ void LightbarLink::loop() {
     char hello[80];
     // ok= tells the PC how many of its messages arrived, so it can notice when they stop.
     // bridge= is the bridge version this firmware goes with, so the bridge can say it's old.
-    snprintf(hello, sizeof(hello), "C0M4T Ignition leds=%d ok=%" PRIu32 " bridge=%d\n", this->num_leds_,
-             this->lines_ok_, this->bridge_version_);
+    // hold= is how long the PC should wait before it sleeps, for the sleep look.
+    snprintf(hello, sizeof(hello), "C0M4T Ignition leds=%d ok=%" PRIu32 " bridge=%d hold=%" PRIu32 "\n",
+             this->num_leds_, this->lines_ok_, this->bridge_version_, this->sleep_hold_ms_);
     this->write_str(hello);
   }
 
@@ -145,6 +146,16 @@ static int hex_nibble(char c) {
 }
 
 void LightbarLink::handle_line_() {
+  if (strcmp(this->line_, "SLEEP") == 0) {
+    ESP_LOGD(TAG, "The PC is going to sleep");
+    this->pc_word_ = PcWord::GOING_TO_SLEEP;
+    return;
+  }
+  if (strncmp(this->line_, "BYE ", 4) == 0) {
+    ESP_LOGD(TAG, "The PC's light bar bridge is stopping (%s)", this->line_ + 4);
+    this->pc_word_ = strcmp(this->line_ + 4, "off") == 0 ? PcWord::SHUTTING_DOWN : PcWord::STOPPED;
+    return;
+  }
   // LB <enabled> <effect> <delay> <scale> <RRGGBB x 17>
   // The first line after the link comes back may be cut short or start with noise from the
   // PC opening its serial port (the USB-UART bridge powering up). That's expected, so only
@@ -218,6 +229,7 @@ void LightbarLink::handle_line_() {
 
   const uint32_t now = millis();
   this->lines_ok_++;
+  this->pc_word_ = PcWord::RUNNING;
   ESP_LOGV(TAG, "Line %" PRIu32 " from PC: %s", this->lines_ok_, this->line_);
   this->last_line_ms_ = now;
   this->got_line_ = true;

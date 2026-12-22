@@ -12,7 +12,8 @@ Machine. **No kernel module, no OpenRGB, nothing to rebuild after a SteamOS upda
 |---|---|
 | `c0m4t-lightbar.py` | The bridge. Python 3 standard library only, runs as root. |
 | `c0m4t-lightbar.service` | systemd service that starts it before the desktop / Game Mode. |
-| `install.sh` / `uninstall.sh` | Copy the bridge to `/var/lib/c0m4t-ignition/` and the service to `/etc/systemd/system/`. |
+| `c0m4t-lightbar-sleep.service` | Runs just before the PC sleeps, so the bridge can tell the board. |
+| `install.sh` / `uninstall.sh` | Copy the bridge to `/var/lib/c0m4t-ignition/` and the services to `/etc/systemd/system/`. |
 | `reference/` | Earlier scripts, kept for reference only. |
 
 ## Try it first (no install, no board needed)
@@ -70,6 +71,12 @@ partition is replaced. Nothing needs `steamos-readonly disable`.
    settings in flash, so the bar lights up as it was the moment the PC powers on, before SteamOS
    has loaded.
 
+5. **Shutdown and sleep.** When it is stopped, the bridge sends `BYE off` (the PC is shutting down),
+   `BYE reboot` or `BYE stop` (only the bridge). Before sleep, `c0m4t-lightbar-sleep.service` runs the
+   script with `--going-to-sleep`: the running bridge sends `SLEEP`, then stays quiet until the PC wakes
+   (or 30 s, if it doesn't sleep after all). The service holds up sleep for as long as the board's hello
+   asks (`hold=<ms>`, 2 s with a sleep look, 5 s at most). This is how the board tells sleep from off.
+
 The serial port is opened with `HUPCL` off and DTR/RTS cleared, and kept open, because the
 DevKit's auto-reset circuit restarts the ESP32 when those lines change. Linux raises them once
 on the very first open, which may restart the board once per boot; that is harmless (the power
@@ -80,4 +87,6 @@ button output is off by default).
 - ~~Does Steam show the light bar settings with the stand-in files?~~ Yes (Big Picture, Dec 2026).
 - ~~Does Steam replace each file's contents?~~ No: it writes C strings (`0 255 59\0`) over the old
   contents without truncating, so the bridge reads up to the first NUL.
+- Does the board hear `SLEEP` and `BYE off`? `journalctl -u c0m4t-lightbar -b -1` after a shutdown should end
+  with "Told the board: stopping (off)".
 - Does opening the port restart the board? (Watch Home Assistant's uptime when the service starts.)

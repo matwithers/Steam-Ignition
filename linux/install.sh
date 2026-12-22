@@ -14,8 +14,9 @@ cd "$(dirname "$0")"
 
 install -D -m 0755 c0m4t-lightbar.py /var/lib/c0m4t-ignition/c0m4t-lightbar.py
 install -D -m 0644 c0m4t-lightbar.service /etc/systemd/system/c0m4t-lightbar.service
+install -D -m 0644 c0m4t-lightbar-sleep.service /etc/systemd/system/c0m4t-lightbar-sleep.service
 systemctl daemon-reload
-systemctl enable c0m4t-lightbar.service
+systemctl enable c0m4t-lightbar.service c0m4t-lightbar-sleep.service
 systemctl restart c0m4t-lightbar.service
 
 echo

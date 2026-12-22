@@ -85,7 +85,7 @@ bar_effects:
   id: bar_fx
 
 # Short light bar animations over whatever the bar shows: PC waking, controller refused, PC
-# failed to boot. They leave the Light Bar entity alone. Told what happens by pc_state and wake.
+# failed to boot, and the looks chosen in HA for power on, power off, sleep and wake. They leave the Light Bar entity alone. Told what happens by pc_state and wake.
 bar_status:
   id: status_bar
   light_id: lightbar
@@ -293,6 +293,9 @@ script:
       - logger.log:
           format: "Pressing power for %d ms"
           args: [ms]
+      - lambda: |-
+          if (ms >= 4000)
+            id(force_off_ms) = millis();
       - switch.turn_on: power_sw
       - delay: !lambda return ms;
       - switch.turn_off: power_sw
@@ -505,7 +508,18 @@ script:
 # ---------------------------------------------------------------------------
 # PC state (motherboard PWR LED through opto U3)
 
+# Sleep Detection decides what a power LED that stays dark means. "Inferred" asks what the light bar
+# bridge last said (see dark_means_asleep()), "Power LED" always says off. A blinking LED means
+# asleep in both.
+
 globals:
+  # The PC State before the current one; empty until the first.
+  - id: pc_was
+    type: std::string
+  # When Force Off was last pressed, 0 = never.
+  - id: force_off_ms
+    type: uint32_t
+    initial_value: "0"
   - id: led_last_edge_ms
     type: uint32_t
     initial_value: "0"
@@ -587,11 +601,23 @@ interval:
           } else if (id(led_last_edge_ms) != 0 && (now - id(led_last_edge_ms)) < window) {
             return;  // just went dark: wait to see whether it starts blinking
           } else {
-            // Steady off. On boards whose LED is off in sleep, sleep also lands here.
-            s = "Off";
+            // Steady off: the PC is off, or asleep on a board whose LED is dark in sleep.
+            const uint32_t dark_at = id(led_last_edge_ms);
+            const bool forced_off = id(force_off_ms) != 0 && dark_at - id(force_off_ms) < 10000;
+            const bool asleep = id(sleep_detection).current_option() == "Inferred" && id(use_bridge).state &&
+                                !forced_off && id(steamos_bar).dark_means_asleep();
+            s = asleep ? "Sleeping" : "Off";
           }
           if (!id(pc_state).has_state() || id(pc_state).state != s)
             id(pc_state).publish_state(s);
+
+# For automations in HA: one event each time the PC changes state.
+event:
+  - platform: template
+    id: pc_event
+    name: "PC Event"
+    icon: mdi:desktop-classic
+    event_types: [power_on, power_off, sleep, wake]
 
 text_sensor:
   - platform: template
@@ -603,6 +629,25 @@ text_sensor:
       - logger.log:
           format: "PC is %s"
           args: [x.c_str()]
+      # The hooks: "PC Event" for HA automations, and the bar's power-on and wake looks. (The
+      # power-off and sleep looks start earlier, on the bridge's word, while the bar has power.)
+      # Nothing for the first state after the board starts: the PC didn't change, the board did.
+      - lambda: |-
+          const std::string was = id(pc_was);
+          id(pc_was) = x;
+          if (x == "On") {
+            if (!was.empty())
+              id(steamos_bar).pc_started();
+            id(status_bar).pc_on(was == "Off"        ? bar_status::Anim::LOOK_POWER_ON
+                                 : was == "Sleeping" ? bar_status::Anim::LOOK_WAKE
+                                                     : bar_status::Anim::NONE);
+            if (!was.empty())
+              id(pc_event).trigger(was == "Off" ? "power_on" : "wake");
+          } else {
+            id(status_bar).pc_off();
+            if (was == "On")
+              id(pc_event).trigger(x == "Off" ? "power_off" : "sleep");
+          }
       - if:
           condition:
             lambda: return x == "On";
@@ -611,10 +656,8 @@ text_sensor:
             - script.stop: arm_wake
             - script.stop: check_wake
             - controller_wake.stop: wake
-            - lambda: id(status_bar).set_pc_on(true);
             - script.execute: steamos_lightbar
           else:
-            - lambda: id(status_bar).set_pc_on(false);
             - script.execute: arm_wake
 
   - platform: template
@@ -876,7 +919,9 @@ number:
     restore_value: true
     mode: slider
     on_value:
-      - lambda: id(bar_fx).set_speed(x);
+      - lambda: |-
+          id(bar_fx).set_speed(x);
+          id(status_bar).set_speed(x);
 
   # The Light Bar light's own brightness as a slider on the device page. The two stay in step,
   # whichever is changed (or Steam's mirror changes). Setting it doesn't switch the bar on.
@@ -949,6 +994,19 @@ select:
             - script.execute: leave_steamos
       - script.execute: steamos_lightbar
 
+  # What a dark power LED means. See "PC state" above.
+  - platform: template
+    id: sleep_detection
+    name: "Sleep Detection"
+    icon: mdi:power-sleep
+    entity_category: config
+    optimistic: true
+    restore_value: true
+    options:
+      - "Power LED"
+      - "Inferred"
+    initial_option: "Inferred"
+
   # Night mode dims the light bar (or switches it off, at 0 % brightness), whoever controls it.
   # "Scheduled" uses Night Mode Start and End; "Sunset to Sunrise" follows HA's sun (its home
   # location); "On" and "Off" are for HA automations or by hand.
@@ -1011,6 +1069,11 @@ light:
     channel_colors: GRB
     restore_mode: RESTORE_DEFAULT_OFF
     default_transition_length: 0.5s
+    # Under HA control, a change to the light takes the bar from a power-on or wake look.
+    on_state:
+      - lambda: |-
+          if (id(lightbar_source).current_option() == "Home Assistant")
+            id(status_bar).light_changed();
     effects:
       # Steam's kinds of effect. For a plain colour, choose no effect.
       - addressable_lambda:
@@ -1077,3 +1140,50 @@ light:
             if (initial_run)
               id(steamos_effect_started).execute();
             id(steamos_bar).render(it);
+
+  # Optional looks for the bar, one for each change of the PC's state. Each is a light so that HA
+  # offers the usual colour, brightness and effect controls: on = the bar shows this look at that
+  # moment, off = no look. They only hold the settings; bar_status draws them over the Light Bar.
+  - platform: bar_status
+    id: look_power_on
+    moment: power_on
+    name: "Light Bar at Power On"
+    icon: mdi:power
+    entity_category: config
+    default_transition_length: 0s
+    restore_mode: RESTORE_DEFAULT_OFF
+    resume_effect: true
+    initial_state: { color_mode: rgb, red: 0%, green: 45%, blue: 100%, effect: "Color Wipe" }
+
+  - platform: bar_status
+    id: look_power_off
+    moment: power_off
+    name: "Light Bar at Power Off"
+    icon: mdi:power-off
+    entity_category: config
+    default_transition_length: 0s
+    restore_mode: RESTORE_DEFAULT_OFF
+    resume_effect: true
+    initial_state: { color_mode: rgb, red: 100%, green: 20%, blue: 0%, effect: "Breathe" }
+
+  - platform: bar_status
+    id: look_sleep
+    moment: sleep
+    name: "Light Bar at Sleep"
+    icon: mdi:power-sleep
+    entity_category: config
+    default_transition_length: 0s
+    restore_mode: RESTORE_DEFAULT_OFF
+    resume_effect: true
+    initial_state: { color_mode: rgb, red: 35%, green: 0%, blue: 100%, effect: "None" }
+
+  - platform: bar_status
+    id: look_wake
+    moment: wake
+    name: "Light Bar at Wake"
+    icon: mdi:weather-sunset-up
+    entity_category: config
+    default_transition_length: 0s
+    restore_mode: RESTORE_DEFAULT_OFF
+    resume_effect: true
+    initial_state: { color_mode: rgb, red: 100%, green: 60%, blue: 20%, effect: "Color Wipe" }

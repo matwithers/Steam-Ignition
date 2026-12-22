@@ -48,6 +48,12 @@ inline Rgb mix(const Rgb &a, const Rgb &b, float f) {
 class EffectClock {
  public:
   void set_speed(float speed) { this->rate_ = exp2f((speed - 50.0f) / 25.0f); }
+  /// Start again from time 0.
+  void restart(uint32_t now) {
+    this->last_ = now;
+    this->time_ = 0;
+    this->part_ = 0.0f;
+  }
   uint32_t advance(uint32_t now) {
     uint32_t dt = now - this->last_;
     this->last_ = now;

@@ -12,6 +12,7 @@ namespace esphome::bar_status {
 
 static const char *const TAG = "bar_status";
 static constexpr uint32_t FRAME_MS = 20;
+static constexpr uint32_t SLEEP_LOOK_MS = 2000;  // how long the sleep look shows before the PC sleeps
 // Animations use the bar's own brightness, but not less than this, so they can be made out when
 // Steam has the bar very dim. Night mode then dims them, down to MIN_NIGHT_LEVEL.
 static constexpr float MIN_LEVEL = 0.6f;
@@ -25,6 +26,14 @@ static const char *anim_name(Anim anim) {
       return "controller refused";
     case Anim::BOOT_FAILED:
       return "PC failed to boot";
+    case Anim::LOOK_POWER_ON:
+      return "power-on look";
+    case Anim::LOOK_WAKE:
+      return "wake look";
+    case Anim::LOOK_POWER_OFF:
+      return "power-off look";
+    case Anim::LOOK_SLEEP:
+      return "sleep look";
     default:
       return "none";
   }
@@ -42,17 +51,27 @@ StatusLogic::Link BarStatus::link_counters_() const {
           this->bridge_used_ && this->link_->has_state()};
 }
 
-void BarStatus::set_pc_on(bool on) {
-  if (on) {
-    this->logic_.pc_on(millis(), this->link_counters_());
-  } else {
-    this->logic_.pc_off();
-  }
+Anim BarStatus::chosen_(Anim moment) const {
+  const light::LightState *look = this->look_(moment);
+  return look != nullptr && look->remote_values.is_on() ? moment : Anim::NONE;
+}
+
+void BarStatus::pc_on(Anim moment) {
+  this->logic_.pc_on(millis(), this->link_counters_(), this->chosen_(moment));
 }
 
 void BarStatus::loop() {
   const uint32_t now = millis();
-  const Anim anim = this->logic_.update(now, this->link_counters_());
+  Anim leaving = Anim::NONE;
+  if (this->link_->pc_word() == lightbar_link::PcWord::SHUTTING_DOWN) {
+    leaving = this->chosen_(Anim::LOOK_POWER_OFF);
+  } else if (this->link_->pc_word() == lightbar_link::PcWord::GOING_TO_SLEEP) {
+    leaving = this->chosen_(Anim::LOOK_SLEEP);
+  }
+  // Ask the PC to wait that long before it sleeps, but only if there is something to see.
+  this->link_->set_sleep_hold(this->chosen_(Anim::LOOK_SLEEP) != Anim::NONE && this->bar_lit_() ? SLEEP_LOOK_MS : 0);
+
+  const Anim anim = this->logic_.update(now, this->link_counters_(), leaving);
   if (anim != this->last_) {
     if (anim == Anim::BOOT_FAILED) {
       ESP_LOGW(TAG, "Nothing from the PC %" PRIu32 " s after it was switched on: it may have failed to boot",
@@ -60,11 +79,14 @@ void BarStatus::loop() {
     } else {
       ESP_LOGD(TAG, "Status animation: %s", anim_name(anim));
     }
+    if (this->look_(anim) != nullptr)
+      this->look_clock_.restart(now);
     this->last_ = anim;
   }
 
-  // A bar that is switched off (in Steam or HA) or darkened by night mode stays dark.
-  const bool show = anim != Anim::NONE && this->enabled_ && this->dim_ > 0.0f && this->light_->remote_values.is_on();
+  const light::LightState *look = this->look_(anim);
+  const bool wanted = look != nullptr ? look->remote_values.is_on() : this->logic_.animations_on;
+  const bool show = anim != Anim::NONE && wanted && this->bar_lit_();
   if (!show) {
     if (this->drawing_)
       this->release_();
@@ -77,8 +99,32 @@ void BarStatus::loop() {
   this->light_->disable_loop();
   if (now - this->last_frame_ms_ >= FRAME_MS) {
     this->last_frame_ms_ = now;
-    this->draw_(anim, this->logic_.elapsed(now));
+    if (look != nullptr) {
+      this->draw_look_(look->remote_values, look->get_current_effect_index());
+    } else {
+      this->draw_(anim, this->logic_.elapsed(now));
+    }
   }
+}
+
+void BarStatus::draw_look_(const light::LightColorValues &values, uint32_t effect) {
+  // Drawn like the light would: its own brightness and night mode's, then gamma.
+  const float level = values.get_brightness() * this->dim_;
+  const bar_effects::Rgb color = bar_effects::Rgb{values.get_red(), values.get_green(), values.get_blue()} *
+                                 values.get_color_brightness();
+  // Effect 0 is none, a plain colour. The rest are in the order of Style (see light.py).
+  const auto style = effect == 0 ? bar_effects::Style::COUNT : static_cast<bar_effects::Style>(effect - 1);
+  const uint32_t t = this->look_clock_.advance(millis());
+  auto channel = [&](float v) {
+    return bar_effects::to_byte(this->light_->gamma_correct_lut(bar_effects::clamp01(v) * level));
+  };
+  auto *strip = static_cast<light::AddressableLight *>(this->light_->get_output());
+  const int n = strip->size();
+  for (int i = 0; i < n; i++) {
+    const bar_effects::Rgb c = bar_effects::draw(style, t, i, n, color);
+    (*strip)[i].set_raw(Color(channel(c.r), channel(c.g), channel(c.b)));
+  }
+  strip->write_state(this->light_);
 }
 
 void BarStatus::draw_(Anim anim, uint32_t elapsed) {

@@ -9,7 +9,7 @@ Needs **ESPHome 2026.12 or newer**.
 | `c0m4t-ignition.factory.yaml` | What releases are built from (core + Wi-Fi setup + updates) |
 | `c0m4t-ignition.adopt.yaml` | What the Device Builder uses after "Take Control" |
 | `components/bar_effects/` | External component: the light bar effects run from HA |
-| `components/bar_status/` | External component: status animations on the light bar |
+| `components/bar_status/` | External component: status animations and the power and sleep looks on the light bar |
 | `components/controller_wake/` | External component: wakes the PC when a paired controller is switched on |
 | `reference/steam-machine-control.yaml` | First prototype config, kept unchanged for reference |
 
@@ -19,6 +19,7 @@ Needs **ESPHome 2026.12 or newer**.
 |---|---|---|
 | PC State | text sensor | On / Sleeping / Off |
 | PC Power | binary sensor | On or not |
+| PC Event | event | Fires `power_on`, `power_off`, `sleep` or `wake`, for automations. See [Power and sleep hooks](#power-and-sleep-hooks) |
 | PC | switch | Turn on: presses power if the PC is off or asleep. Turn off: presses power once if it is on (the OS decides shut down or sleep). |
 | Power Button | button | Short press (250 ms) |
 | Light Bar | light | The ARGB bar, with effects. Only lights while the PC is on (it runs from SATA power). Effect **SteamOS** shows what Steam set (needs `linux/` on the PC); the entity then shows it too, see [The light bar in automations](#the-light-bar-in-automations). |
@@ -44,6 +45,8 @@ Needs **ESPHome 2026.12 or newer**.
 | Clear Controllers | button (config) | Empties all 4 slots |
 | Wake Guard Time | number (config) | Seconds to ignore controllers after the PC turns off (default 60) |
 | Light Bar LEDs | number (config) | How many LEDs the light bar has (default 28, up to 120). Steam's 17 zones and the HA effects stretch across them. Takes effect straight away and is kept across restarts |
+| Light Bar at Power On, Power Off, Sleep, Wake | lights (config) | An optional look for the bar at each of these moments. On = show it, off (the default) = no look. See [Power and sleep hooks](#power-and-sleep-hooks) |
+| Sleep Detection | select (config) | How sleep is told from off when the power LED goes dark. **Inferred** (default): from what the light bar bridge last said. **Power LED**: dark is always off. A blinking LED means asleep in both |
 | Status Animations | switch (config) | The waking, refused and failed boot animations on the light bar. On by default. See [Status animations](#status-animations) |
 | Force Off | button (config) | 6 second press, hardware force off |
 | Debug Logging | switch (config) | More detail in the logs for controller wake, the light bar link and PC state. Off by default, kept across restarts. See [Debug logging](#debug-logging) |
@@ -137,6 +140,49 @@ automation:
           rgb_color: "{{ state_attr('light.c0m4t_ignition_light_bar', 'rgb_color') }}"
 ```
 
+### Power and sleep hooks
+
+**PC Event** fires when the PC powers on, powers off, goes to sleep or wakes. It waits for the power
+LED, so a power-off or sleep event comes about 4 seconds after the LED goes dark. Restarting the PC
+fires nothing, because the LED stays on.
+
+```yaml
+automation:
+  - alias: TV off when the Steam Machine sleeps or shuts down
+    triggers:
+      - trigger: state
+        entity_id: event.c0m4t_ignition_pc_event
+        not_from: unavailable
+    conditions:
+      - condition: state
+        entity_id: event.c0m4t_ignition_pc_event
+        attribute: event_type
+        state: [sleep, power_off]
+    actions:
+      - action: media_player.turn_off
+        target:
+          entity_id: media_player.living_room_tv
+```
+
+Each moment can also have a light bar look. Switch on **Light Bar at Power On**, **Power Off**,
+**Sleep** or **Wake** in the Configuration section and pick its colour, brightness and effect. The
+effects run at **Light Bar Speed**.
+
+| Look | Shows |
+|---|---|
+| Power On, Wake | From when the bar gets power until the light bar bridge on the PC starts, for at least 4 seconds. 30 seconds if the PC doesn't have the bridge. Shown instead of the blue pulse. With Light Bar Control on "Home Assistant", changing the bar ends it |
+| Power Off | From when the PC starts to shut down until it is off. Not for a restart |
+| Sleep | For 2 seconds before the PC sleeps. The PC waits for it, so sleep takes 2 seconds longer |
+
+- Power Off and Sleep looks need the light bar bridge (v4 or newer), as the bar loses power once the
+  PC is off or asleep.
+- Night mode dims the looks. If the bar is switched off, they don't show.
+
+**Sleep Detection** "Inferred" also needs bridge v4. The bridge says goodbye at shutdown but is only
+frozen in sleep, so a dark LED without a goodbye means asleep. A crash, a mains cut or holding the
+case's power button leaves no goodbye either, so those show as Sleeping until the PC is next
+switched on. If your power LED blinks in sleep, "Power LED" gets those right too.
+
 ### Status animations
 
 Short animations over whatever the bar is showing, from Steam or HA:
@@ -147,6 +193,7 @@ Short animations over whatever the bar is showing, from Steam or HA:
 | **Three amber flashes** | A controller that isn't in the Controller slots tried to wake the PC. The bar has no power while the PC is off, so they show when the PC is switched on within 2 minutes |
 | **Red pulse** | The PC has been on for 3 minutes and its light bar bridge hasn't been heard from, so it probably hasn't booted. Until the bridge starts or the PC goes off |
 
+- A look for power on or wake replaces the blue pulse.
 - They use the bar's brightness, but at least 60 %, dimmed by night mode. If the bar is switched
   off, or **Night Mode Brightness** is 0 %, they don't show.
 - The **Light Bar** entity doesn't change, so automations that follow the bar aren't affected.
@@ -275,8 +322,9 @@ it; a new tag needs adding to the switch's `on_turn_on` / `on_turn_off`.
   button again once the PC is up.
 
 ### Known limits (needs testing on the real board)
-- Telling **Sleeping** from **Off** needs a motherboard whose power LED blinks or dims in sleep.
-  If yours turns the LED off in sleep, sleep shows as Off. Wake still works either way.
+- Telling **Sleeping** from **Off** needs the light bar bridge, or a motherboard whose power LED
+  blinks or dims in sleep (see [Power and sleep hooks](#power-and-sleep-hooks)). Without either, sleep
+  shows as Off. Controller wake works either way.
 - The Bluetooth address change has been compile-checked, not yet tested on hardware.
 
 ## How `controller_wake` works

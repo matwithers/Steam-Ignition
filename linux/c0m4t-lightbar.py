@@ -13,6 +13,8 @@ daemon makes those files exist on any PC, without a kernel driver:
   3. It finds the C0M4T Ignition board on USB by itself and sends it Steam's settings
      whenever they change. The board draws the effects (rainbow, breath, ...) and remembers
      the last settings, so the bar lights up as soon as the PC powers on.
+  4. It tells the board when the PC is about to shut down or sleep, so the board can tell the
+     two apart once the power LED goes dark, and can show a light bar look for each.
 
 Nothing is built against the kernel, so kernel and SteamOS updates don't break it.
 Python 3 standard library only. Runs as root (it mounts), normally as a systemd service.
@@ -20,6 +22,7 @@ Python 3 standard library only. Runs as root (it mounts), normally as a systemd 
   sudo python3 c0m4t-lightbar.py            run the bridge
   sudo python3 c0m4t-lightbar.py --watch    no board needed: print what Steam writes
   sudo python3 c0m4t-lightbar.py --undo     remove the stand-in light bar
+  c0m4t-lightbar.py --going-to-sleep        run by c0m4t-lightbar-sleep.service before sleep
 
 The file layout follows the Steam Machine driver as reproduced by leds-valve-shim
 (steamos-led-wled, MIT), which Steam Machine light bar owners already use.
@@ -46,11 +49,14 @@ import time
 # Bump this whenever the bridge changes in a way users should install. It is sent to the board
 # with every message; the firmware is built with the same number (read from this file), so
 # Home Assistant can show "Light Bar Bridge: Out of date" when the PC has an older copy.
-BRIDGE_VERSION = 3
+BRIDGE_VERSION = 4
 
 LEDS_DIR = "/sys/class/leds"
 STAGE_DIR = "/run/c0m4t-ignition/leds"   # tmpfs copy that is mounted over LEDS_DIR
 SAVE_FILE = "/var/lib/c0m4t-ignition/last-settings.json"
+RUN_FILE = "/run/c0m4t-ignition/bridge"  # "<pid> <ms>": the running bridge, for --going-to-sleep
+MAX_SLEEP_HOLD_MS = 5000                 # never hold up sleep for longer than this
+SLEEP_WAIT_S = 30.0                      # told to sleep but still awake after this: carry on
 SAVE_AFTER_S = 5.0                       # save once unchanged this long (skips Steam's fades)
 SRC_LEDS = 17                            # Steam's light bar has 17 RGB LEDs
 LED_NAME = "valve-leds[{}]"
@@ -301,6 +307,52 @@ def state_line(state):
 
 
 # ---------------------------------------------------------------------------------------------
+# Shutdown and sleep. The board sees only the power LED, which on many PCs is dark in both, so
+# the bridge says which one is coming: "BYE <reason>" when it is stopped, "SLEEP" before sleep.
+
+def stop_reason(run=subprocess.run):
+    """Why the bridge is being stopped: "off" (PC shutting down), "reboot", or "stop" (only the
+    bridge, for example an update)."""
+    try:
+        jobs = run(["systemctl", "list-jobs", "--no-legend", "--plain"], capture_output=True,
+                   text=True, timeout=2).stdout.split()
+    except (OSError, subprocess.SubprocessError):
+        return "stop"
+    if "poweroff.target" in jobs or "halt.target" in jobs:
+        return "off"
+    if any(t in jobs for t in ("reboot.target", "soft-reboot.target", "kexec.target")):
+        return "reboot"
+    return "stop"
+
+
+def time_asleep():
+    """Seconds the PC has spent asleep since it booted."""
+    return time.clock_gettime(time.CLOCK_BOOTTIME) - time.monotonic()
+
+
+def write_run_file(hold_ms, path=RUN_FILE):
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path + ".new", "w") as f:
+            f.write(f"{os.getpid()} {hold_ms}\n")
+        os.replace(path + ".new", path)
+    except OSError as e:
+        log(f"Couldn't write {path} ({e.strerror}); the board won't be told about sleep")
+
+
+def going_to_sleep(path=RUN_FILE):
+    """Have the running bridge tell the board, then wait while the bar shows its sleep look (the
+    board says for how long). systemd waits for this before it puts the PC to sleep."""
+    try:
+        with open(path) as f:
+            pid, hold_ms = (int(v) for v in f.read().split())
+        os.kill(pid, signal.SIGUSR1)
+    except (OSError, ValueError):
+        return  # the bridge isn't running
+    time.sleep(max(200, min(MAX_SLEEP_HOLD_MS, hold_ms)) / 1000)
+
+
+# ---------------------------------------------------------------------------------------------
 # Finding and talking to the board
 
 def candidate_ports():
@@ -406,6 +458,7 @@ class Board:
         self.ok_changed = 0.0
         self.last_hello = 0.0         # when we last heard a readable hello line
         self.board_bridge = None      # bridge version the board's firmware was built with
+        self.sleep_hold_ms = 0        # how long the board wants for its sleep look
 
     def connected(self):
         return self.fd is not None
@@ -453,6 +506,8 @@ class Board:
                     count = _num(word[3:].decode(errors="ignore"), -1)
                     if count != self.ok_count:
                         self.ok_count, self.ok_changed = count, time.monotonic()
+                elif word.startswith(b"hold="):
+                    self.sleep_hold_ms = _num(word[5:].decode(errors="ignore"), 0)
                 elif word.startswith(b"bridge="):
                     self.check_version(_num(word[7:].decode(errors="ignore"), 0))
 
@@ -469,6 +524,10 @@ class Board:
                 f"(version {latest}). Update the board's firmware.")
         else:
             log(f"Bridge version {BRIDGE_VERSION} matches the board's firmware")
+
+    def heard(self):
+        """Start the deaf() checks afresh, after a time without sending."""
+        self.last_hello = self.ok_changed = time.monotonic()
 
     def deaf(self):
         """Why the link looks broken, or None. The board says hello every 2 s, so silence (or
@@ -508,6 +567,7 @@ class Board:
             except OSError:
                 pass
         self.fd = None
+        self.sleep_hold_ms = 0
 
 
 def raw_snapshot(root):
@@ -552,7 +612,13 @@ def main():
     ap.add_argument("--undo", action="store_true", help="remove the stand-in light bar")
     ap.add_argument("--keep", action="store_true",
                     help="leave the stand-in light bar in place on exit")
+    ap.add_argument("--going-to-sleep", action="store_true",
+                    help="tell the board that the PC is about to sleep (run by systemd)")
     args = ap.parse_args()
+
+    if args.going_to_sleep:
+        going_to_sleep()
+        return
 
     if os.geteuid() != 0:
         sys.exit("Run as root (sudo): it needs to mount the light bar files.")
@@ -571,6 +637,8 @@ def main():
     stop = []
     signal.signal(signal.SIGTERM, lambda *_: stop.append(1))
     signal.signal(signal.SIGINT, lambda *_: stop.append(1))
+    sleep_asked = []
+    signal.signal(signal.SIGUSR1, lambda *_: sleep_asked.append(1))
 
     state = LightBarState(root)
     board = Board()
@@ -581,6 +649,8 @@ def main():
     if args.watch:
         log("Watching. Open Steam > Settings and change the light bar; Ctrl+C to stop.")
     raw_seen = raw_snapshot(root) if args.raw else None
+    run_file_hold = None
+    paused = None  # after "SLEEP": (when, time_asleep() then)
     try:
         while not stop:
             changed = state.refresh()
@@ -600,6 +670,22 @@ def main():
                 if settings != saved:
                     save_settings(settings)
                     saved = settings
+            if board.sleep_hold_ms != run_file_hold:
+                run_file_hold = board.sleep_hold_ms
+                write_run_file(run_file_hold)
+            if sleep_asked:
+                sleep_asked.clear()
+                if board.connected() and board.send(b"SLEEP\n"):
+                    log("The PC is going to sleep; told the board")
+                    paused = (time.monotonic(), time_asleep())
+            if paused:
+                # Any settings line would tell the board that the PC is staying awake.
+                if (time_asleep() - paused[1] < 1.0
+                        and time.monotonic() - paused[0] < SLEEP_WAIT_S):
+                    time.sleep(POLL_S)
+                    continue
+                paused, last_line = None, None
+                board.heard()
             if not board.connected() and not board.find():
                 time.sleep(0.5)
                 continue
@@ -620,6 +706,10 @@ def main():
                     last_line = None
             time.sleep(POLL_S)
     finally:
+        if stop and board.connected():
+            reason = stop_reason()
+            if board.send(f"BYE {reason}\n".encode("ascii")):
+                log(f"Told the board: stopping ({reason})")
         board.close()
         if ours and not args.keep:
             undo()

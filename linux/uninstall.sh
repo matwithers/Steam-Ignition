@@ -6,8 +6,8 @@ if [[ $EUID -ne 0 ]]; then
     echo "Run with sudo: sudo ./uninstall.sh" >&2
     exit 1
 fi
-systemctl disable --now c0m4t-lightbar.service 2>/dev/null
-rm -f /etc/systemd/system/c0m4t-lightbar.service
+systemctl disable --now c0m4t-lightbar.service c0m4t-lightbar-sleep.service 2>/dev/null
+rm -f /etc/systemd/system/c0m4t-lightbar.service /etc/systemd/system/c0m4t-lightbar-sleep.service
 systemctl daemon-reload
 [[ -f /var/lib/c0m4t-ignition/c0m4t-lightbar.py ]] && \
     python3 /var/lib/c0m4t-ignition/c0m4t-lightbar.py --undo

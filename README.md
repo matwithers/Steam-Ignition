@@ -13,7 +13,8 @@ Home Assistant as an ESPHome device.
 
 | Feature | How | Status |
 |---|---|---|
-| PC state (on / asleep / off) in Home Assistant | Reads the motherboard PWR LED header through an optocoupler, blinking = asleep | Working on hardware (detects off/asleep for controller wake) |
+| PC state (on / asleep / off) in Home Assistant | Reads the motherboard PWR LED header through an optocoupler. If the LED is dark in sleep, the light bar bridge on the PC says which one it is | On and off work on hardware; telling sleep from off is not yet checked |
+| Power on, power off, sleep and wake hooks | **PC Event** in Home Assistant for automations, and an optional light bar look for each | Tested off the board only |
 | Power on, sleep, wake, force off from Home Assistant | Pulses the motherboard PWR SW header through an optocoupler | Power press working on hardware; sleep and force off from HA not yet checked |
 | Case power button and power LED | Wired through the board in hardware, so they work even with the ESP32 off | Done (hardware) |
 | Wake on controller | While the PC is off or asleep the ESP32 takes the PC's Bluetooth address, so a paired controller that tries to reconnect reaches the ESP32 instead, which then presses power. Classic BT and BLE (Xbox). | Working on hardware with two 8BitDo Ultimate 2C (Classic BT). BLE (Xbox) not yet tested |
@@ -92,7 +93,7 @@ Step by step: [firmware/README.md](firmware/README.md). Making a release: [RELEA
 - [x] Sleep and wake: the bar comes back almost straight away (bridge and board recover the USB link by themselves)
 - [x] Power off and on: the bar starts with Steam's last look (rainbow) as soon as the PC powers on
 - [ ] Optional: the PC tells the board its Bluetooth address and paired controllers over the same link
-- [ ] Idea (Mat): HA setting for the bar's look at power-on, before Steam takes over: **restore previous** or **defined**, with colour, brightness and solid or breathing
+- [x] **Power on, power off, sleep and wake hooks** (Mat's idea): **PC Event** triggers HA automations, and each has an optional light bar look with its own colour, brightness and effect. **Sleep Detection** (Mat's idea) picks how sleep is told from off: Inferred (from the bridge's goodbye at shutdown) or Power LED. Built and tested off the board; still to check on hardware
 - [x] **Effects from HA** (Mat's idea), overriding the bridge or without it installed: Steam's kinds (breathe, rainbow, patrol) and our own (Comet, Heartbeat, Reactor, Lava Lamp, Ember, Aurora, Ocean, Synthwave and more), with **Light Bar Speed**. **Use Light Bar Bridge** off tells the board not to expect a bridge. Built and tested off the board; still to check on hardware
 - [x] **Light Bar LEDs** number in HA (Mat's idea): set the bar's LED count (1 to 120) without editing the YAML, for bars of other lengths. The firmware is built for 120 and only drives the first N; Steam's 17 zones stretch across them
 - [x] **Night mode:** dim the bar or switch it off at set times from HA (or by an automation), even while Steam is in control. **Night Mode** (Off / Scheduled / Sunset to Sunrise / On; Mat's idea: follow HA's sun), **Night Mode Start** and **End**, **Night Mode Brightness** (0 % = off)
@@ -102,8 +103,8 @@ Step by step: [firmware/README.md](firmware/README.md). Making a release: [RELEA
 
 ### Later ideas (not started)
 - [ ] **Tidier Configuration panel in HA** (Mat's idea): group related settings (controller wake, light bar, power) so they sit together, for example with name prefixes (HA sorts each section by name) and by moving items between Configuration and Diagnostic. Also (Mat): show **Night Mode Start** and **End** only when **Night Mode** is "Scheduled". ESPHome can't hide entities at run time, so this needs a dashboard card: one card to paste into a dashboard with the light bar's effect, colour, speed and brightness together (HA's own light window can't show the speed), which also hides the Night Mode times unless "Scheduled" is picked
-- [ ] **Wake from HA or voice:** a "wake and launch Big Picture" button, e.g. "Hey Google, turn on the Steam Machine"
-- [ ] **Stuck PC safety:** notice a PC with no USB link some time after power-on and offer a force restart from HA
+- [ ] **On hold** (Mat, Dec 2026: not convinced how useful it is). **Wake from HA or voice:** a "wake and launch Big Picture" button, e.g. "Hey Google, turn on the Steam Machine"
+- [ ] **On hold** (same). **Stuck PC safety:** notice a PC with no USB link some time after power-on and offer a force restart from HA
 
 ## Licence
 

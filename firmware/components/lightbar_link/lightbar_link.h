@@ -16,6 +16,18 @@ static constexpr int SRC_LEDS = 17;  // Steam's light bar has 17 LEDs
 
 enum Effect : uint8_t { OFF = 0, MANUAL, NORMAL, RAINBOW, BREATH, PATROL, FACTORY, DEMO, EFFECT_COUNT };
 
+/// The last thing the PC's bridge said about the PC itself, since the PC was switched on.
+enum class PcWord : uint8_t {
+  NONE,            // not heard from
+  RUNNING,         // sending settings
+  GOING_TO_SLEEP,  // "SLEEP"
+  SHUTTING_DOWN,   // "BYE off"
+  STOPPED,         // "BYE reboot" or "BYE stop": the bridge is stopping, the PC may stay on
+};
+
+/// The first bridge version that says when the PC shuts down or sleeps.
+static constexpr int PC_WORD_BRIDGE_VERSION = 4;
+
 struct BarState {
   uint8_t version{1};
   uint8_t enabled{0};
@@ -80,6 +92,19 @@ class LightbarLink : public Component, public uart::UARTDevice {
   /// leaves "Working" after LINK_QUIET_MS, so a PC restart doesn't show.
   const char *link_status() const;
 
+  PcWord pc_word() const { return this->pc_word_; }
+  /// The PC has just been switched on or woken: forget what it said before.
+  void pc_started() { this->pc_word_ = PcWord::NONE; }
+  /// Whether the PC, now that its power LED is dark, is asleep rather than off. At shutdown the
+  /// bridge says goodbye; in sleep it is only frozen. Always false if the bridge is too old to
+  /// say goodbye, or hasn't been heard from since the PC was switched on.
+  bool dark_means_asleep() const {
+    return this->pc_bridge_version_ >= PC_WORD_BRIDGE_VERSION &&
+           (this->pc_word_ == PcWord::RUNNING || this->pc_word_ == PcWord::GOING_TO_SLEEP);
+  }
+  /// How long the PC should wait after "SLEEP" before it sleeps, for a light bar look.
+  void set_sleep_hold(uint32_t ms) { this->sleep_hold_ms_ = ms; }
+
   void add_on_change_callback(std::function<void()> &&cb) { this->change_callbacks_.add(std::move(cb)); }
 
  protected:
@@ -91,6 +116,9 @@ class LightbarLink : public Component, public uart::UARTDevice {
   int bridge_version_{1};
   int pc_bridge_version_{-1};
   uint32_t save_delay_ms_{30000};
+
+  PcWord pc_word_{PcWord::NONE};
+  uint32_t sleep_hold_ms_{0};
 
   BarState state_{};
   BarState saved_{};

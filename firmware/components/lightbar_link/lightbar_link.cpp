@@ -96,6 +96,9 @@ void LightbarLink::loop() {
     }
   }
 
+  if (this->fade_.over(millis()))
+    this->end_fade_hold_();
+
   // The PC sends at least every 2 s while the bridge runs. If nothing has arrived for 10 s
   // (for example after the PC's USB went to sleep and came back), restart our side of the
   // serial port, in case the receiver got stuck. Harmless while the PC is off.
@@ -148,6 +151,7 @@ static int hex_nibble(char c) {
 
 void LightbarLink::pc_started() {
   this->pc_word_ = PcWord::NONE;
+  this->fade_.stop();
   if (!this->have_next_)
     return;
   this->have_next_ = false;
@@ -157,15 +161,38 @@ void LightbarLink::pc_started() {
   this->remember_main_color_();
 }
 
+void LightbarLink::apply_(const BarState &s) {
+  this->fade_.stop();
+  if (this->have_state_ && memcmp(&s, &this->state_, sizeof(BarState)) == 0)
+    return;
+  const uint32_t now = millis();
+  if (!this->have_state_ || s.effect != this->state_.effect)
+    this->effect_start_ms_ = now;
+  this->state_ = s;
+  this->have_state_ = true;
+  this->dirty_ = true;
+  this->changed_ms_ = now;
+  this->remember_main_color_();
+  ESP_LOGD(TAG, "From SteamOS: %s", this->describe().c_str());
+  this->change_callbacks_.call();
+}
+
+void LightbarLink::end_fade_hold_() {
+  if (this->fade_.active())
+    this->apply_(this->held_);
+}
+
 void LightbarLink::handle_line_() {
   if (strcmp(this->line_, "SLEEP") == 0) {
     ESP_LOGD(TAG, "The PC is going to sleep");
     this->pc_word_ = PcWord::GOING_TO_SLEEP;
+    this->end_fade_hold_();  // the sleep look covers it, if there is one
     return;
   }
   if (strncmp(this->line_, "BYE ", 4) == 0) {
     ESP_LOGD(TAG, "The PC's light bar bridge is stopping (%s)", this->line_ + 4);
     this->pc_word_ = strcmp(this->line_ + 4, "off") == 0 ? PcWord::SHUTTING_DOWN : PcWord::STOPPED;
+    this->end_fade_hold_();
     return;
   }
   // Steam fades the bar out before the PC sleeps or shuts down. After "SLEEP" or "BYE" the bridge
@@ -261,17 +288,18 @@ void LightbarLink::handle_line_() {
   ESP_LOGV(TAG, "Line %" PRIu32 " from PC: %s", this->lines_ok_, this->line_);
   this->last_line_ms_ = now;
   this->got_line_ = true;
-  if (!this->have_state_ || memcmp(&s, &this->state_, sizeof(BarState)) != 0) {
-    if (!this->have_state_ || s.effect != this->state_.effect)
-      this->effect_start_ms_ = now;
-    this->state_ = s;
-    this->have_state_ = true;
-    this->dirty_ = true;
-    this->changed_ms_ = now;
-    this->remember_main_color_();
-    ESP_LOGD(TAG, "From SteamOS: %s", this->describe().c_str());
-    this->change_callbacks_.call();
+  // Only the brightness went down: perhaps Steam's fade before sleep.
+  BarState same = s;
+  same.scale = this->state_.scale;
+  if (this->hold_fades_ && this->have_state_ && s.scale < this->state_.scale && this->is_lit() &&
+      memcmp(&same, &this->state_, sizeof(BarState)) == 0) {
+    if (!this->fade_.active() || s.scale != this->held_.scale) {
+      this->held_ = s;
+      this->fade_.dimmed(s.scale == 0, now);
+    }
+    return;
   }
+  this->apply_(s);
 }
 
 std::string LightbarLink::link_stats() const {

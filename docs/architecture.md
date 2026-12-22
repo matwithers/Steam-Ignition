@@ -222,7 +222,9 @@ with earlier setups, so this stays entirely in user space:
    when the bridge is heard from (at least 4 s, or 30 s without a bridge), or when the bar is
    changed in HA under HA control. They show even if
    the bar is switched off, because Steam fades it to 0 on its way to sleep (the bridge keeps the
-   look from before that fade for the next start). The power-off and sleep looks have to show *before*
+   look from before that fade for the next start). So that the bar doesn't go dark before the look,
+   `fade_hold.h` recognises the fade (to 0 within 0.45 s, in several steps) and holds it back until the
+   bridge says what is coming, for 5 s at most. Only while a sleep or power-off look is on. The power-off and sleep looks have to show *before*
    the bar loses power, so they start on the bridge's `BYE off` and `SLEEP`. Suspend is quick, so the board asks
    for 2 s (`hold=` in its hello, 0 with no sleep look) and the sleep service waits that long.
 

@@ -10,6 +10,8 @@
 #include "esphome/core/component.h"
 #include "esphome/core/preferences.h"
 
+#include "fade_hold.h"
+
 namespace esphome::lightbar_link {
 
 static constexpr int SRC_LEDS = 17;  // Steam's light bar has 17 LEDs
@@ -110,10 +112,15 @@ class LightbarLink : public Component, public uart::UARTDevice {
   /// How long the PC should wait after "SLEEP" before it sleeps, for a light bar look.
   void set_sleep_hold(uint32_t ms) { this->sleep_hold_ms_ = ms; }
 
+  /// Hold Steam's fade before sleep back until "SLEEP" or "BYE", because a look comes next.
+  void set_hold_fades(bool v) { this->hold_fades_ = v; }
+
   void add_on_change_callback(std::function<void()> &&cb) { this->change_callbacks_.add(std::move(cb)); }
 
  protected:
   void handle_line_();
+  void apply_(const BarState &s);
+  void end_fade_hold_();
   void remember_main_color_();
   void render_effect_(uint8_t effect, uint32_t elapsed, Color *out);
 
@@ -126,6 +133,10 @@ class LightbarLink : public Component, public uart::UARTDevice {
   uint32_t sleep_hold_ms_{0};
   BarState next_{};  // "NEXT": what to show when the PC is next switched on or woken
   bool have_next_{false};
+
+  bool hold_fades_{false};
+  FadeHold fade_;
+  BarState held_{};  // Steam's setting that fade_ is holding back
 
   BarState state_{};
   BarState saved_{};

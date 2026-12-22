@@ -225,7 +225,8 @@ effects run at **Light Bar Speed**.
 - Power Off and Sleep looks need the light bar bridge (v7 or newer), as the bar loses power once the
   PC is off or asleep.
 - Night mode dims the looks. They show even if the bar is switched off, because Steam switches it off
-  on its way to sleep. There can be a short dark moment before the sleep look for the same reason.
+  on its way to sleep. With a Sleep or Power Off look on, the bar holds its colour through that fade and
+  goes straight to the look. Turning the brightness down in Steam then shows half a second later.
 
 **PC Sleep Detection** "Inferred" also needs bridge v4. The bridge says goodbye at shutdown but is only
 frozen in sleep, so a dark LED without a goodbye means asleep. A crash, a mains cut or holding the

@@ -73,6 +73,8 @@ void BarStatus::loop() {
   // Ask the PC to wait that long before it sleeps, but only if there is something to see.
   this->link_->set_sleep_hold(this->chosen_(Anim::LOOK_SLEEP) != Anim::NONE && this->dim_ > 0.0f ? SLEEP_LOOK_MS : 0);
 
+  this->link_->set_hold_fades(this->chosen_(Anim::LOOK_SLEEP) != Anim::NONE ||
+                              this->chosen_(Anim::LOOK_POWER_OFF) != Anim::NONE);
   this->logic_.set_look_due(this->chosen_(this->next_moment_) != Anim::NONE);
   const Anim anim = this->logic_.update(now, this->link_counters_(), leaving);
   if (anim != this->last_) {

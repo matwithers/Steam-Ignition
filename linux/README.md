@@ -53,13 +53,15 @@ partition is replaced. Nothing needs `steamos-readonly disable`.
    PC's real LEDs as links plus `valve-leds[0..16]` as ordinary writable files, with the same
    names and starting values as the driver, and mounts it over `/sys/class/leds`. When it stops
    it unmounts it again. If a real driver (or `leds-valve-shim`) is loaded, it leaves it alone
-   and reads that instead.
+   and reads that instead. Steam only writes what changes, so the bridge saves the last settings
+   in `/var/lib/c0m4t-ignition/last-settings.json` and starts the files from those.
 2. **Watching.** About 30 times a second it checks whether any of those files changed. Settings
    that every LED folder has (effect, delay, ...) are taken from whichever was written last.
 3. **Finding the board.** It looks only at USB-serial ports with the chips used on ESP32 DevKit
    V1 boards (CP2102 `10c4:ea60`, CH340 `1a86:7523`/`55d4`), and picks the one that sends the
    board's hello line, `C0M4T Ignition leds=<n>`, every 2 seconds. If the board goes away
-   (reflash, unplug) it searches again every 5 seconds.
+   (reflash, unplug) it searches again every 5 seconds. If it can't read a hello for 8 seconds,
+   or the board stops understanding its messages, it reopens the port.
 4. **Sending.** On every change, and every 2 seconds anyway, it sends one line:
    `LB <enabled 0|1> <effect> <delay 0-20> <brightness_scale 0-255> <17 colours as RRGGBB> v=<n>`.
    `v=` is the bridge's `BRIDGE_VERSION`; the board's hello adds `bridge=<n>`, the version its

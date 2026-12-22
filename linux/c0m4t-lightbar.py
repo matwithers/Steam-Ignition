@@ -29,6 +29,7 @@ import argparse
 import errno
 import fcntl
 import glob
+import json
 import os
 import select
 import shutil
@@ -49,6 +50,8 @@ BRIDGE_VERSION = 3
 
 LEDS_DIR = "/sys/class/leds"
 STAGE_DIR = "/run/c0m4t-ignition/leds"   # tmpfs copy that is mounted over LEDS_DIR
+SAVE_FILE = "/var/lib/c0m4t-ignition/last-settings.json"
+SAVE_AFTER_S = 5.0                       # save once unchanged this long (skips Steam's fades)
 SRC_LEDS = 17                            # Steam's light bar has 17 RGB LEDs
 LED_NAME = "valve-leds[{}]"
 POLL_S = 0.03                            # how often to check Steam's files (about 33 per second)
@@ -111,8 +114,9 @@ def real_lightbar_present():
         os.path.join(LEDS_DIR, LED_NAME.format(0)))
 
 
-def build_stage(leds_dir=LEDS_DIR, stage_dir=STAGE_DIR, mount=True):
-    """Make the stand-in /sys/class/leds. Returns the folder Steam will see."""
+def build_stage(leds_dir=LEDS_DIR, stage_dir=STAGE_DIR, mount=True, saved=None):
+    """Make the stand-in /sys/class/leds. Returns the folder Steam will see.
+    saved: starting values from load_settings(), one {file: value} per LED."""
     if mount and is_mounted(leds_dir):
         log(f"{leds_dir} already replaced; reusing it")
         return leds_dir
@@ -133,6 +137,8 @@ def build_stage(leds_dir=LEDS_DIR, stage_dir=STAGE_DIR, mount=True):
         os.chmod(d, 0o755)
         for fname, (mode, value) in FILES.items():
             p = os.path.join(d, fname)
+            if saved and mode == "rw":
+                value = saved[i].get(fname, value)
             with open(p, "w") as f:
                 f.write(value + "\n")
             # Writable for everyone, like Bazzite's udev rule does for the real driver,
@@ -151,6 +157,35 @@ def undo():
             subprocess.run(["umount", "-l", path], check=False)
     shutil.rmtree(os.path.dirname(STAGE_DIR), ignore_errors=True)
     log("Stand-in light bar removed")
+
+
+def load_settings(path=SAVE_FILE):
+    """Steam's settings from before the bridge last stopped, or None. Steam only writes what
+    changes, so starting from the defaults would leave a plain colour black until it is
+    picked again."""
+    try:
+        with open(path) as f:
+            leds = json.load(f)
+    except (OSError, ValueError):
+        return None
+    if (isinstance(leds, list) and len(leds) == SRC_LEDS
+            and all(isinstance(led, dict) and all(isinstance(v, str) for v in led.values())
+                    for led in leds)):
+        return leds
+    return None
+
+
+def save_settings(leds, path=SAVE_FILE):
+    """Written to a new file first, so a power cut can't leave half a file."""
+    tmp = path + ".new"
+    try:
+        with open(tmp, "w") as f:
+            json.dump(leds, f)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+    except OSError as e:
+        log(f"Couldn't save the light bar settings ({e.strerror})")
 
 
 # ---------------------------------------------------------------------------------------------
@@ -240,6 +275,13 @@ class LightBarState:
                                 for c in rgb))
         self.pixels = pixels
         return True
+
+    def settings(self):
+        """Every setting as Steam wrote it, for save_settings(). Each LED gets the newest value
+        of the shared ones, because Steam may have written only one LED's file."""
+        shared = {f: v for f in SHARED if (v := self._newest(f))}
+        return [{**shared, **{f: v for f in ("multi_intensity", "brightness")
+                              if (v := _read(os.path.join(d, f)))}} for d in self.dirs]
 
     def describe(self):
         return (f"enabled={int(self.enabled)} effect={self.effect} delay={self.delay} "
@@ -523,7 +565,7 @@ def main():
         root = LEDS_DIR
         ours = False
     else:
-        root = build_stage()
+        root = build_stage(saved=None if args.watch else load_settings())
         ours = True
 
     stop = []
@@ -533,6 +575,9 @@ def main():
     state = LightBarState(root)
     board = Board()
     last_line, last_send = None, 0.0
+    # Remember the settings for the next start, if this is an installed bridge.
+    can_save = ours and not args.watch and os.path.isdir(os.path.dirname(SAVE_FILE))
+    saved, unsaved_since = load_settings(), None
     if args.watch:
         log("Watching. Open Steam > Settings and change the light bar; Ctrl+C to stop.")
     raw_seen = raw_snapshot(root) if args.raw else None
@@ -546,6 +591,15 @@ def main():
                     log(time.strftime("%H:%M:%S"), state.describe())
                 time.sleep(POLL_S)
                 continue
+            if changed:
+                unsaved_since = time.monotonic()
+            if (can_save and unsaved_since is not None
+                    and time.monotonic() - unsaved_since >= SAVE_AFTER_S):
+                unsaved_since = None
+                settings = state.settings()
+                if settings != saved:
+                    save_settings(settings)
+                    saved = settings
             if not board.connected() and not board.find():
                 time.sleep(0.5)
                 continue

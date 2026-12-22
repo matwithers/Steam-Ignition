@@ -125,6 +125,8 @@ up in Home Assistant with:
 | Night Mode Active | binary_sensor | Whether the bar is dimmed now |
 | Light Bar Bridge Update | binary_sensor (update) | The PC's light bar bridge is older than this firmware's |
 | Light Bar Bridge | text_sensor | Bridge version on the PC compared with the firmware's (diagnostic) |
+| Light Bar Speed | number | Speed of the effects run from HA, 1 to 100 % |
+| Use Light Bar Bridge | switch | Off for a PC without the bridge: HA control, and nothing reports it missing (config) |
 | Status Animations | switch | Waking, refused and failed boot animations on the bar (config) |
 | USB Link | text_sensor | Light bar link in words; counts go to the logs, because HA's Activity lists every change of a text sensor (diagnostic) |
 | Debug Logging | switch | VERBOSE logs for controller wake, light bar link, PC state (config) |
@@ -188,7 +190,16 @@ with earlier setups, so phase 2 stays entirely in user space:
    `status_logic.h` decides what to show and has no ESPHome in it, so it can be tested on a PC.
    The bar's SATA power sets what is possible: nothing shows while the PC is off, so a refused
    controller is remembered and shown at the next power-on, and a PC that gets no power at all
-   can't be shown as failed. "Failed" means no message from the bridge 3 minutes after power-on.
+   can't be shown as failed. "Failed" means no message from the bridge 3 minutes after power-on,
+   on a PC that has run the bridge and with **Use Light Bar Bridge** on.
+
+8. **Effects from HA** (`bar_effects` component): one addressable_lambda effect each, drawn by
+   `effects.h`, which has no ESPHome in it, so it can be tested and previewed on a PC. An LED's
+   colour is a function of the effect's time and its place on the bar, so effects fit any LED
+   count. The time runs at **Light Bar Speed**, so changing the speed doesn't make them jump. They
+   are separate from the Steam renderer in `lightbar_link`, which follows Steam's own timings.
+   When Light Bar Control changes to "Home Assistant", the "SteamOS" effect is swapped for the
+   nearest of these (it would otherwise go on following Steam).
 
 ### The prototype's approach
 The prototype has a `steam_bar_composer` component driven by a Home Assistant action

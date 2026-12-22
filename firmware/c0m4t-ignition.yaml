@@ -80,6 +80,10 @@ lightbar_link:
   on_steam_change:
     - script.execute: show_steamos
 
+# Light bar effects for Home Assistant. Speed: "Light Bar Speed".
+bar_effects:
+  id: bar_fx
+
 # Short light bar animations over whatever the bar shows: PC waking, controller refused, PC
 # failed to boot. They leave the Light Bar entity alone. Told what happens by pc_state and wake.
 bar_status:
@@ -153,6 +157,23 @@ switch:
       - lambda: id(status_bar).set_enabled(true);
     on_turn_off:
       - lambda: id(status_bar).set_enabled(false);
+
+  # Off for a PC without the light bar bridge (never installed, removed, or running Windows). The
+  # bar is then HA's, and nothing waits for the bridge or reports it missing.
+  - platform: template
+    id: use_bridge
+    name: "Use Light Bar Bridge"
+    icon: mdi:bridge
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
+    entity_category: config
+    on_turn_on:
+      - lambda: id(status_bar).set_bridge_used(true);
+    on_turn_off:
+      - lambda: |-
+          id(status_bar).set_bridge_used(false);
+          if (id(lightbar_source).current_option() != "Home Assistant")
+            id(lightbar_source).make_call().set_option("Home Assistant").perform();
 
   # Extra detail in the logs for controller wake, the SteamOS light bar link and PC state.
   # For testing and bug reports; off by default and kept across restarts.
@@ -323,6 +344,18 @@ script:
                     call.set_rgb(c.r / 255.0f, c.g / 255.0f, c.b / 255.0f);
                 }
                 call.perform();
+
+  # Light Bar Control changed to "Home Assistant": the "SteamOS" effect would go on following
+  # Steam, so carry on with the nearest effect of our own. The colour is already Steam's.
+  - id: leave_steamos
+    then:
+      - lambda: |-
+          if (!(id(lightbar).get_effect_name() == "SteamOS"))
+            return;
+          auto call = id(lightbar).make_call();
+          call.set_effect(id(steamos_bar).own_effect());
+          call.set_transition_length(0);
+          call.perform();
 
   # Use the LED count from "Light Bar LEDs". The strip is built for ${lightbar_max_leds} LEDs and
   # only the first N are drawn and sent, so effects (and Steam's 17 zones) fit the real bar.
@@ -507,7 +540,7 @@ binary_sensor:
     id: bridge_outdated
     name: "Light Bar Bridge Update"
     device_class: update
-    lambda: return id(steamos_bar).bridge_outdated();
+    lambda: return id(use_bridge).state && id(steamos_bar).bridge_outdated();
 
   # On while night mode is dimming (or darkening) the light bar.
   - platform: template
@@ -578,7 +611,9 @@ text_sensor:
     # The template sensors here only publish when the text changes, to keep the logs quiet.
     lambda: |-
       std::string s;
-      if (!id(steamos_bar).has_state()) {
+      if (!id(use_bridge).state) {
+        s = "Not used";
+      } else if (!id(steamos_bar).has_state()) {
         s = "Nothing from SteamOS yet (showing dim blue)";
       } else {
         auto age = id(steamos_bar).seconds_since_update();
@@ -596,7 +631,7 @@ text_sensor:
     entity_category: diagnostic
     update_interval: 10s
     lambda: |-
-      std::string s = id(steamos_bar).bridge_status();
+      std::string s = id(use_bridge).state ? id(steamos_bar).bridge_status() : std::string("Not used");
       if (id(bridge_status).has_state() && id(bridge_status).state == s) return {};
       return s;
 
@@ -613,6 +648,11 @@ text_sensor:
     lambda: |-
       static uint32_t on_since = 0, last_log = 0;
       const uint32_t now = millis();
+      if (!id(use_bridge).state) {
+        on_since = 0;
+        if (id(usb_link_stats).has_state() && id(usb_link_stats).state == "Not used") return {};
+        return std::string("Not used");
+      }
       if (id(pc_state).state != "On") {
         on_since = 0;
         if (id(usb_link_stats).has_state()) return {};
@@ -806,6 +846,23 @@ number:
     on_value:
       - script.execute: apply_led_count
 
+  # Speed of the light bar effects run from HA. 50 is normal; every 25 doubles or halves it.
+  # The "SteamOS" effect keeps the speed set in Steam.
+  - platform: template
+    id: lightbar_speed
+    name: "Light Bar Speed"
+    icon: mdi:speedometer
+    unit_of_measurement: "%"
+    min_value: 1
+    max_value: 100
+    step: 1
+    initial_value: 50
+    optimistic: true
+    restore_value: true
+    mode: slider
+    on_value:
+      - lambda: id(bar_fx).set_speed(x);
+
   # How bright the light bar is in night mode, as a share of its normal brightness.
   # 0 switches it off.
   - platform: template
@@ -825,10 +882,11 @@ number:
       - script.execute: night_fade
 
 # ---------------------------------------------------------------------------
-# Light bar (basic for now; SteamOS control comes in phase 2).
+# Light bar
 # Powered from SATA, so it is dark whenever the PC is off.
 
-# Who drives the light bar while the PC is on: SteamOS (frames over USB) or Home Assistant.
+# Who drives the light bar while the PC is on: SteamOS (through the light bar bridge, over USB) or
+# Home Assistant, which then keeps the bar whatever Steam sends.
 select:
   - platform: template
     id: lightbar_source
@@ -842,6 +900,18 @@ select:
       - "Home Assistant"
     initial_option: "SteamOS"
     on_value:
+      - if:
+          condition:
+            lambda: return x == "SteamOS";
+          then:
+            # SteamOS control needs the bridge.
+            - if:
+                condition:
+                  switch.is_off: use_bridge
+                then:
+                  - switch.turn_on: use_bridge
+          else:
+            - script.execute: leave_steamos
       - script.execute: steamos_lightbar
 
   # Night mode dims the light bar (or switches it off, at 0 % brightness), whoever controls it.
@@ -907,18 +977,61 @@ light:
     restore_mode: RESTORE_DEFAULT_OFF
     default_transition_length: 0.5s
     effects:
-      - pulse:
+      # Steam's kinds of effect. For a plain colour, choose no effect.
+      - addressable_lambda:
           name: "Breathe"
-          transition_length: 1.5s
-          update_interval: 1.5s
-      - addressable_rainbow:
+          update_interval: 20ms
+          lambda: id(bar_fx).render(it, bar_effects::Style::BREATHE, current_color);
+      - addressable_lambda:
           name: "Rainbow"
-      - addressable_scan:
-          name: "Scan"
-      - addressable_color_wipe:
+          update_interval: 20ms
+          lambda: id(bar_fx).render(it, bar_effects::Style::RAINBOW, current_color);
+      - addressable_lambda:
+          name: "Patrol"
+          update_interval: 20ms
+          lambda: id(bar_fx).render(it, bar_effects::Style::PATROL, current_color);
+      # Our own, in the light's colour
+      - addressable_lambda:
           name: "Color Wipe"
-      - addressable_twinkle:
+          update_interval: 20ms
+          lambda: id(bar_fx).render(it, bar_effects::Style::COLOR_WIPE, current_color);
+      - addressable_lambda:
           name: "Twinkle"
+          update_interval: 20ms
+          lambda: id(bar_fx).render(it, bar_effects::Style::TWINKLE, current_color);
+      - addressable_lambda:
+          name: "Comet"
+          update_interval: 20ms
+          lambda: id(bar_fx).render(it, bar_effects::Style::COMET, current_color);
+      - addressable_lambda:
+          name: "Heartbeat"
+          update_interval: 20ms
+          lambda: id(bar_fx).render(it, bar_effects::Style::HEARTBEAT, current_color);
+      - addressable_lambda:
+          name: "Reactor"
+          update_interval: 20ms
+          lambda: id(bar_fx).render(it, bar_effects::Style::REACTOR, current_color);
+      - addressable_lambda:
+          name: "Lava Lamp"
+          update_interval: 20ms
+          lambda: id(bar_fx).render(it, bar_effects::Style::LAVA_LAMP, current_color);
+      # Our own, with their own colours
+      - addressable_lambda:
+          name: "Ember"
+          update_interval: 20ms
+          lambda: id(bar_fx).render(it, bar_effects::Style::EMBER, current_color);
+      - addressable_lambda:
+          name: "Aurora"
+          update_interval: 20ms
+          lambda: id(bar_fx).render(it, bar_effects::Style::AURORA, current_color);
+      - addressable_lambda:
+          name: "Ocean"
+          update_interval: 20ms
+          lambda: id(bar_fx).render(it, bar_effects::Style::OCEAN, current_color);
+      - addressable_lambda:
+          name: "Synthwave"
+          update_interval: 20ms
+          lambda: id(bar_fx).render(it, bar_effects::Style::SYNTHWAVE, current_color);
       # What SteamOS asked for (or the last thing it asked for, while the PC boots). Selected
       # automatically when the PC is on and Light Bar Control is "SteamOS"; the light's colour and
       # brightness then mirror Steam's (script show_steamos). The brightness is Steam's brightness.

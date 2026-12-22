@@ -8,6 +8,7 @@ Needs **ESPHome 2026.12 or newer**.
 | `c0m4t-ignition.yaml` | The firmware's core config |
 | `c0m4t-ignition.factory.yaml` | What releases are built from (core + Wi-Fi setup + updates) |
 | `c0m4t-ignition.adopt.yaml` | What the Device Builder uses after "Take Control" |
+| `components/bar_effects/` | External component: the light bar effects run from HA |
 | `components/bar_status/` | External component: status animations on the light bar |
 | `components/controller_wake/` | External component: wakes the PC when a paired controller is switched on |
 | `reference/steam-machine-control.yaml` | First prototype config, kept unchanged for reference |
@@ -21,7 +22,9 @@ Needs **ESPHome 2026.12 or newer**.
 | PC | switch | Turn on: presses power if the PC is off or asleep. Turn off: presses power once if it is on (the OS decides shut down or sleep). |
 | Power Button | button | Short press (250 ms) |
 | Light Bar | light | The ARGB bar, with effects. Only lights while the PC is on (it runs from SATA power). Effect **SteamOS** shows what Steam set (needs `linux/` on the PC); the entity then shows it too, see [The light bar in automations](#the-light-bar-in-automations). |
-| Light Bar Control | select (config) | **SteamOS**: the bar follows Steam whenever the PC is on, starting from the last settings it remembers. You can still change it from HA, but the next change in Steam takes it back. **Home Assistant**: leave the bar to HA |
+| Light Bar Control | select (config) | **SteamOS**: the bar follows Steam whenever the PC is on, starting from the last settings it remembers. You can still change it from HA, but the next change in Steam takes it back. **Home Assistant**: the bar is HA's, whatever Steam sends. It carries on with the nearest effect to Steam's until you change it. See [Effects from Home Assistant](#effects-from-home-assistant) |
+| Light Bar Speed | number | Speed of the effects run from HA, 1 to 100 % (default 50 %). Every 25 % doubles or halves it. The SteamOS effect keeps the speed set in Steam |
+| Use Light Bar Bridge | switch (config) | On by default. Switch it off if the PC doesn't run the light bar bridge (`linux/`): Light Bar Control changes to Home Assistant, there's no red failed boot pulse, and the bridge and USB Link sensors say "Not used". Choosing SteamOS in Light Bar Control switches it back on |
 | Night Mode | select | Dims the light bar (or switches it off) whoever controls it, Steam included. **Off**, **Scheduled** (between Night Mode Start and End), **Sunset to Sunrise** (HA's sun) or **On** (for your own HA automations). See [Night mode](#night-mode) |
 | Night Mode Active | binary sensor | On while night mode is dimming the bar |
 | Night Mode Start, Night Mode End | time (config) | When scheduled night mode starts and ends (default 22:00 to 07:00), in Home Assistant's time zone. Start after End means overnight; the same time means never |
@@ -45,6 +48,36 @@ Needs **ESPHome 2026.12 or newer**.
 | Debug Logging | switch (config) | More detail in the logs for controller wake, the light bar link and PC state. Off by default, kept across restarts. See [Debug logging](#debug-logging) |
 | Allowed Controllers | diagnostic | The list as the board understood it, and a warning if an address was mistyped |
 | Power LED, Last Wake Controller, Last Bluetooth Device Seen, Controller Wake Status | diagnostic | For troubleshooting |
+
+### Effects from Home Assistant
+
+Set **Light Bar Control** to "Home Assistant" and the bar is HA's, with or without the light bar
+bridge on the PC. Pick the effect, colour and brightness on the **Light Bar** light, and the speed
+with **Light Bar Speed**. If the PC doesn't have the bridge at all, switch **Use Light Bar Bridge**
+off instead; that changes Light Bar Control too.
+
+![The effects, with a blue light colour](../docs/img/effects.webp)
+
+| Effect | Looks like | Colour |
+|---|---|---|
+| None | One plain colour | The light's |
+| Breathe | Fades up and down | The light's |
+| Rainbow | The colour wheel sliding along the bar | Its own |
+| Patrol | A light going back and forth | The light's |
+| Color Wipe | Fills from one end, then empties the same way | The light's |
+| Twinkle | LEDs glinting over a low glow | The light's |
+| Comet | A bright head with a long tail | The light's |
+| Heartbeat | Two beats and a rest, spreading from the middle | The light's |
+| Reactor | Rings of energy running out from a hot core | The light's |
+| Lava Lamp | Slow blobs that merge and part | The light's, and its neighbour on the colour wheel |
+| Ember | Glowing coals | Its own |
+| Aurora | Curtains of green, teal and violet | Its own |
+| Ocean | Deep blue swell with pale crests | Its own |
+| Synthwave | Pink, purple and cyan, with a bright beat running through | Its own |
+| SteamOS | What Steam set | Steam's |
+
+Breathe, Rainbow and Patrol are the kinds of effect Steam has, but drawn separately, so they
+don't move at exactly the same speed as Steam's.
 
 ### The light bar in automations
 
@@ -119,7 +152,8 @@ Short animations over whatever the bar is showing, from Steam or HA:
   hangs isn't noticed, as the power LED stays on. A PC that gets no power at all can't show it either,
   because the bar is dark then too.
 - It can't tell a failed boot from anything else that doesn't run the bridge, such as Windows, the
-  BIOS setup screen, or an uninstalled bridge. If that applies, switch **Status Animations** off.
+  BIOS setup screen, or an uninstalled bridge. If the PC no longer runs the bridge, switch
+  **Use Light Bar Bridge** off: the red pulse stops and the other animations stay.
 
 ## Install (no YAML, no Device Builder)
 

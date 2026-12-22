@@ -17,4 +17,4 @@ external_components:
       ref: main
       path: firmware/components
     refresh: 0s
-    components: [bar_status, controller_wake, lightbar_link]
+    components: [bar_effects, bar_status, controller_wake, lightbar_link]

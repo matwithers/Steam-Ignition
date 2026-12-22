@@ -38,7 +38,8 @@ void BarStatus::dump_config() {
 }
 
 StatusLogic::Link BarStatus::link_counters_() const {
-  return {this->link_->good_lines(), this->link_->rx_bytes(), this->link_->has_state()};
+  return {this->link_->good_lines(), this->link_->rx_bytes(),
+          this->bridge_used_ && this->link_->has_state()};
 }
 
 void BarStatus::set_pc_on(bool on) {

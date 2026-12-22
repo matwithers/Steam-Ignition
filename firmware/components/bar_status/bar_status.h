@@ -24,6 +24,8 @@ class BarStatus : public Component {
 
   /// Off: events are still followed, but nothing is drawn.
   void set_enabled(bool v) { this->enabled_ = v; }
+  /// False for a PC without the light bar bridge: a boot without it then isn't a failed one.
+  void set_bridge_used(bool v) { this->bridge_used_ = v; }
   /// Night mode's brightness, 0-1. At 0 nothing is drawn.
   void set_dim(float v) { this->dim_ = v; }
 
@@ -43,6 +45,7 @@ class BarStatus : public Component {
   StatusLogic logic_;
   Anim last_{Anim::NONE};
   bool enabled_{true};
+  bool bridge_used_{true};
   bool drawing_{false};
   float dim_{1.0f};
   uint32_t last_frame_ms_{0};

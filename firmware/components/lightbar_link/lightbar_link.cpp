@@ -394,6 +394,20 @@ bool LightbarLink::main_color(Color &out) const {
   }
 }
 
+const char *LightbarLink::own_effect() const {
+  switch (this->state_.effect) {
+    case RAINBOW:
+    case DEMO:
+      return "Rainbow";
+    case BREATH:
+      return "Breathe";
+    case PATROL:
+      return "Patrol";
+    default:
+      return "None";
+  }
+}
+
 bool LightbarLink::is_lit() const {
   if (!this->state_.enabled || this->state_.scale == 0)
     return false;

@@ -18,7 +18,7 @@ Home Assistant as an ESPHome device.
 | Case power button and power LED | Wired through the board in hardware, so they work even with the ESP32 off | Done (hardware) |
 | Wake on controller | While the PC is off or asleep the ESP32 takes the PC's Bluetooth address, so a paired controller that tries to reconnect reaches the ESP32 instead, which then presses power. Classic BT and BLE (Xbox). | Working on hardware with two 8BitDo Ultimate 2C (Classic BT). BLE (Xbox) not yet tested |
 | Configure from Home Assistant | ESPHome entities for controller addresses, wake on/off, guard time | Written |
-| ARGB light bar | ESPHome addressable light on the ARGB header | Basic light with effects |
+| ARGB light bar | ESPHome addressable light on the ARGB header. 13 effects, with colour, speed and brightness set in Home Assistant, with or without the SteamOS bridge | Light works on hardware; the new effects are tested off the board only |
 | SteamOS controls the light bar like a real Steam Machine | A user-space service gives Steam the same `valve-leds` light bar files it drives on a real Steam Machine (no kernel module) and forwards Steam's settings to the board over USB. The board draws the effects and remembers them | Working on a real PC, including sleep/wake and remembering the last look at power-on |
 
 ## How it fits together
@@ -93,7 +93,7 @@ Step by step: [firmware/README.md](firmware/README.md). Making a release: [RELEA
 - [x] Power off and on: the bar starts with Steam's last look (rainbow) as soon as the PC powers on
 - [ ] Optional: the PC tells the board its Bluetooth address and paired controllers over the same link
 - [ ] Idea (Mat): HA setting for the bar's look at power-on, before Steam takes over: **restore previous** or **defined**, with colour, brightness and solid or breathing
-- [ ] Idea (Mat): more effects for when SteamOS control is off (**Light Bar Control: Home Assistant** already keeps the bar on whatever HA set)
+- [x] **Effects from HA** (Mat's idea), overriding the bridge or without it installed: Steam's kinds (breathe, rainbow, patrol) and our own (Comet, Heartbeat, Reactor, Lava Lamp, Ember, Aurora, Ocean, Synthwave and more), with **Light Bar Speed**. **Use Light Bar Bridge** off tells the board not to expect a bridge. Built and tested off the board; still to check on hardware
 - [x] **Light Bar LEDs** number in HA (Mat's idea): set the bar's LED count (1 to 120) without editing the YAML, for bars of other lengths. The firmware is built for 120 and only drives the first N; Steam's 17 zones stretch across them
 - [x] **Night mode:** dim the bar or switch it off at set times from HA (or by an automation), even while Steam is in control. **Night Mode** (Off / Scheduled / Sunset to Sunrise / On; Mat's idea: follow HA's sun), **Night Mode Start** and **End**, **Night Mode Brightness** (0 % = off)
 - [x] **Bridge version check:** **Light Bar Bridge Update** in HA turns on when the bridge on the PC is older than the one the board's firmware goes with (details in **Light Bar Bridge**). The firmware reads the version from `linux/c0m4t-lightbar.py` when it's built, so the two can't drift apart

@@ -49,6 +49,10 @@ class LightbarLink : public Component, public uart::UARTDevice {
   /// per-LED colours the average of the lit ones. False for rainbow, which has no one colour.
   bool main_color(Color &out) const;
 
+  /// The effect in Home Assistant's list that looks most like Steam's current one ("None" for
+  /// plain colours), for when HA takes the bar over.
+  const char *own_effect() const;
+
   /// True once settings have been received from SteamOS (now or before a restart). Until then
   /// render() shows Steam's start-up look (dim blue).
   bool has_state() const { return this->have_state_; }

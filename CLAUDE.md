@@ -49,7 +49,7 @@ firmware/                  ESPHome (phases 1 and 2)
   c0m4t-ignition.yaml      Core config (every board runs this)
   c0m4t-ignition.factory.yaml  Core + local components + update checks; releases
   c0m4t-ignition.adopt.yaml    Core + components from GitHub; target of Device Builder "Take Control"
-  components/              ESPHome external components (C++): bar_status, controller_wake, lightbar_link
+  components/              ESPHome external components (C++): bar_effects, bar_status, controller_wake, lightbar_link
   reference/               Earlier configs kept for reference only. Never edit these.
 static/                    Install web page (GitHub Pages, ESP Web Tools)
 .github/workflows/         Release pipeline (esphome/workflows); see RELEASING.md

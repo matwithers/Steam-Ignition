@@ -221,8 +221,8 @@ with earlier setups, so this stays entirely in user space:
    effect controls; on = use the look. The power-on and wake looks replace the blue pulse and end
    when the bridge is heard from (at least 4 s, or 30 s without a bridge), or when the bar is
    changed in HA under HA control. They show even if
-   the bar is switched off, because Steam fades it to 0 on its way to sleep (bridge v5 keeps the look from
-   before that fade). Not confirmed on hardware yet. The power-off and sleep looks have to show *before*
+   the bar is switched off, because Steam fades it to 0 on its way to sleep (the bridge keeps the
+   look from before that fade for the next start). The power-off and sleep looks have to show *before*
    the bar loses power, so they start on the bridge's `BYE off` and `SLEEP`. Suspend is quick, so the board asks
    for 2 s (`hold=` in its hello, 0 with no sleep look) and the sleep service waits that long.
 

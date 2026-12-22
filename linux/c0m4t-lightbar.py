@@ -49,7 +49,7 @@ import time
 # Bump this whenever the bridge changes in a way users should install. It is sent to the board
 # with every message; the firmware is built with the same number (read from this file), so
 # Home Assistant can show "Light Bar Bridge: Out of date" when the PC has an older copy.
-BRIDGE_VERSION = 5
+BRIDGE_VERSION = 6
 
 LEDS_DIR = "/sys/class/leds"
 STAGE_DIR = "/run/c0m4t-ignition/leds"   # tmpfs copy that is mounted over LEDS_DIR
@@ -569,6 +569,19 @@ class Board:
         self.last_hello = self.ok_changed = time.monotonic()
         self.hurry_until, self.next_scan = self.last_hello + 20.0, 0.0
 
+    def reopen(self):
+        """After sleep the USB-serial chip is back at its default speed, which Linux doesn't notice,
+        so everything sent would be garbled. Opening the port again sets the speed."""
+        if self.fd is None:
+            return
+        port = self.port
+        self.close()
+        try:
+            self.fd = open_port(port)
+            self.rxbuf = b""
+        except OSError:
+            pass  # not back yet, or under another name: find() looks for it
+
     def deaf(self):
         """Why the link looks broken, or None. The board says hello every 2 s, so silence (or
         only garbage, if the USB-serial chip is at the wrong speed) means we can't hear it, and
@@ -690,6 +703,7 @@ def main():
         log("Watching. Open Steam > Settings and change the light bar; Ctrl+C to stop.")
     raw_seen = raw_snapshot(root) if args.raw else None
     run_file_hold = None
+    slept = time_asleep()
     paused = None  # after "SLEEP": (when, time_asleep() then)
     fade = SteamFade()
     held = None    # after waking: (the look from before sleep, Steam's faded one, until)
@@ -726,6 +740,12 @@ def main():
                 if board.connected() and board.send(b"SLEEP\n"):
                     log("The PC is going to sleep; told the board")
                     paused = (time.monotonic(), time_asleep())
+            if time_asleep() - slept >= 1.0:
+                slept = time_asleep()
+                log("The PC woke up; reopening the port")
+                board.reopen()
+                board.heard()
+                last_line = None
             if paused:
                 # Any settings line would tell the board that the PC is staying awake.
                 if (time_asleep() - paused[1] < 1.0

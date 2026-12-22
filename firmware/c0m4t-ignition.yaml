@@ -356,7 +356,9 @@ script:
             - lambda: |-
                 auto *bar = id(steamos_bar);
                 auto call = id(lightbar).make_call();
-                call.set_transition_length(0);  // a transition would fight the effect
+                // A transition would fight the effect. Starting the effect rules one out by itself.
+                if (!bar->is_lit() || id(lightbar).get_effect_name() == "SteamOS")
+                  call.set_transition_length(0);
                 if (!bar->is_lit()) {
                   call.set_state(false);
                 } else {

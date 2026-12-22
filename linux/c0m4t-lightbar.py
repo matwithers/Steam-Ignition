@@ -45,7 +45,7 @@ import time
 # Bump this whenever the bridge changes in a way users should install. It is sent to the board
 # with every message; the firmware is built with the same number (read from this file), so
 # Home Assistant can show "Light Bar Bridge: Out of date" when the PC has an older copy.
-BRIDGE_VERSION = 2
+BRIDGE_VERSION = 3
 
 LEDS_DIR = "/sys/class/leds"
 STAGE_DIR = "/run/c0m4t-ignition/leds"   # tmpfs copy that is mounted over LEDS_DIR
@@ -60,7 +60,7 @@ USB_IDS = {("10c4", "ea60"), ("1a86", "7523"), ("1a86", "55d4")}
 BAUD = termios.B115200
 HELLO = b"C0M4T Ignition"                # the board sends "C0M4T Ignition leds=28 ..." every 2 s
 HELLO_WAIT_S = 3.0
-DEAF_S = 8.0                             # board's ok= count stuck this long: reopen the port
+DEAF_S = 8.0                             # no hello, or its ok= count stuck, this long: reopen
 
 EFFECTS = ["off", "manual", "normal", "rainbow", "breath", "patrol", "factory", "demo"]
 
@@ -175,6 +175,14 @@ def _num(text, default=0):
         return default
 
 
+def _on(text, default=True):
+    """An on/off value: Steam writes "true" or "false", the driver's own values are 1 and 0."""
+    text = text.lower()
+    if text in ("true", "false"):
+        return text == "true"
+    return _num(text, int(default)) != 0
+
+
 class LightBarState:
     """Steam's current light bar settings, read from the valve-leds files."""
 
@@ -218,7 +226,7 @@ class LightBarState:
         if stamp == self.stamp:
             return False
         self.stamp = stamp
-        self.enabled = _num(self._newest("enabled"), 1) != 0
+        self.enabled = _on(self._newest("enabled"))
         effect = self._newest("effect").lower()
         self.effect = effect if effect in EFFECTS else "manual"
         self.delay = max(0, min(20, _num(self._newest("delay"), 8)))
@@ -354,6 +362,7 @@ class Board:
         self.rxbuf = b""
         self.ok_count = None          # the board's count of messages it understood
         self.ok_changed = 0.0
+        self.last_hello = 0.0         # when we last heard a readable hello line
         self.board_bridge = None      # bridge version the board's firmware was built with
 
     def connected(self):
@@ -375,6 +384,7 @@ class Board:
                 continue
             self.fd, self.port, self.leds = fd, port, leds
             self.rxbuf, self.ok_count, self.ok_changed = b"", None, time.monotonic()
+            self.last_hello = self.ok_changed
             self.board_bridge = None
             log(f"Found C0M4T Ignition on {port} ({leds} LEDs, bridge version {BRIDGE_VERSION})")
             return True
@@ -395,6 +405,7 @@ class Board:
             line, self.rxbuf = self.rxbuf.split(b"\n", 1)
             if HELLO not in line:
                 continue
+            self.last_hello = time.monotonic()
             for word in line.split():
                 if word.startswith(b"ok="):
                     count = _num(word[3:].decode(errors="ignore"), -1)
@@ -418,8 +429,15 @@ class Board:
             log(f"Bridge version {BRIDGE_VERSION} matches the board's firmware")
 
     def deaf(self):
-        """True if the board says it has stopped understanding us."""
-        return self.ok_count is not None and time.monotonic() - self.ok_changed > DEAF_S
+        """Why the link looks broken, or None. The board says hello every 2 s, so silence (or
+        only garbage, if the USB-serial chip is at the wrong speed) means we can't hear it, and
+        an ok= count that has stopped means it can't hear us."""
+        now = time.monotonic()
+        if now - self.last_hello > DEAF_S:
+            return "has gone quiet or can't be read"
+        if self.ok_count is not None and now - self.ok_changed > DEAF_S:
+            return "isn't receiving our messages"
+        return None
 
     def send(self, frame):
         try:
@@ -533,8 +551,9 @@ def main():
                 continue
             now = time.monotonic()
             line = state_line(state)
-            if board.deaf():
-                log(f"The board on {board.port} isn't receiving our messages; reopening the port")
+            problem = board.deaf()
+            if problem:
+                log(f"The board on {board.port} {problem}; reopening the port")
                 board.close()
                 last_line = None
                 continue

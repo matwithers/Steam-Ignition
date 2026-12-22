@@ -97,11 +97,11 @@ Step by step: [firmware/README.md](firmware/README.md). Making a release: [RELEA
 - [x] **Light Bar LEDs** number in HA (Mat's idea): set the bar's LED count (1 to 120) without editing the YAML, for bars of other lengths. The firmware is built for 120 and only drives the first N; Steam's 17 zones stretch across them
 - [x] **Night mode:** dim the bar or switch it off at set times from HA (or by an automation), even while Steam is in control. **Night Mode** (Off / Scheduled / Sunset to Sunrise / On; Mat's idea: follow HA's sun), **Night Mode Start** and **End**, **Night Mode Brightness** (0 % = off)
 - [x] **Bridge version check:** **Light Bar Bridge Update** in HA turns on when the bridge on the PC is older than the one the board's firmware goes with (details in **Light Bar Bridge**). The firmware reads the version from `linux/c0m4t-lightbar.py` when it's built, so the two can't drift apart
+- [x] **Status animations:** a blue pulse while a controller wakes the PC, amber flashes when a controller is refused (shown at the next power-on, as the bar has no power before that), a red pulse if the PC is on but hasn't finished booting after 3 minutes. Built and tested off the board; still to check on hardware
 - [x] **Mirror the bar in HA:** with Light Bar Control "SteamOS", the **Light Bar** light in HA follows what Steam sets (on/off, colour, brightness), so automations (e.g. room lights matching the game) can follow it. Rainbow keeps the last colour, since it has no single one
 
 ### Later ideas (not started)
 - [ ] **Tidier Configuration panel in HA** (Mat's idea): group related settings (controller wake, light bar, power) so they sit together, for example with name prefixes (HA sorts each section by name) and by moving items between Configuration and Diagnostic. Also (Mat): show **Night Mode Start** and **End** only when **Night Mode** is "Scheduled". ESPHome can't hide entities at run time, so probably a conditional card on a dashboard
-- [ ] **Status lights:** short bar animations for events: a pulse while the PC wakes from a controller, a flash when a controller is refused, red if the PC fails to boot
 - [ ] **Wake from HA or voice:** a "wake and launch Big Picture" button, e.g. "Hey Google, turn on the Steam Machine"
 - [ ] **Stuck PC safety:** notice a PC with no USB link some time after power-on and offer a force restart from HA
 

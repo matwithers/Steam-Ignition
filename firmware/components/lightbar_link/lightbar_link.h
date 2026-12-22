@@ -66,6 +66,12 @@ class LightbarLink : public Component, public uart::UARTDevice {
   std::string bridge_status() const;
   /// Counters for troubleshooting the USB link: "rx <bytes> B, <good> ok, <bad> bad".
   std::string link_stats() const;
+  /// Good lines and bytes received since boot.
+  uint32_t good_lines() const { return this->lines_ok_; }
+  uint32_t rx_bytes() const { return this->rx_bytes_; }
+  /// The link in words: "Working", "Garbled data from the PC" or "Nothing from the PC". Only
+  /// leaves "Working" after LINK_QUIET_MS, so a PC restart doesn't show.
+  const char *link_status() const;
 
   void add_on_change_callback(std::function<void()> &&cb) { this->change_callbacks_.add(std::move(cb)); }
 

@@ -50,6 +50,10 @@ static esp_vhci_host_callback_t vhci_callbacks = {
     .notify_host_recv = vhci_recv,
 };
 
+// Class of device: major class "peripheral", without the keyboard and pointing device bits.
+// Headphones, keyboards and mice paired with the PC call it too.
+static bool is_game_controller(uint32_t cod) { return (cod & 0x1F00) == 0x0500 && (cod & 0x00C0) == 0; }
+
 // HCI sends addresses least significant byte first.
 static BdAddr addr_from_hci(const uint8_t *p) {
   BdAddr a;
@@ -438,7 +442,7 @@ void ControllerWake::handle_event_(const RxEvent &ev) {
       this->queue_cmd_(HCI_REJECT_CONNECTION_REQUEST, params, sizeof(params));
       ESP_LOGD(TAG, "Classic connection request from %s (class 0x%06X)", format_addr_(ev.addr).c_str(),
                (unsigned) ev.cod);
-      this->report_(ev.addr, "classic", this->is_allowed_(ev.addr));
+      this->report_(ev.addr, "classic", this->is_allowed_(ev.addr), is_game_controller(ev.cod));
       break;
     }
 
@@ -458,12 +462,14 @@ void ControllerWake::handle_event_(const RxEvent &ev) {
   }
 }
 
-void ControllerWake::report_(const BdAddr &addr, const char *kind, bool allowed) {
+void ControllerWake::report_(const BdAddr &addr, const char *kind, bool allowed, bool controller) {
   const std::string a = format_addr_(addr);
   const std::string k(kind);
   this->seen_callback_.call(a, k);
   if (!allowed) {
     ESP_LOGI(TAG, "%s (%s) is not on the allowed list, ignoring", a.c_str(), kind);
+    if (controller)
+      this->refused_callback_.call(a, k);
     return;
   }
   const uint32_t now = millis();

@@ -29,6 +29,7 @@ substitutions:
   long_press_ms: "6000"       # hardware force off
   blink_window_ms: "3500"     # LED changes closer together than this = blinking = asleep
   night_fade_ms: "2000"       # how long the light bar takes to fade into and out of night mode
+  boot_timeout: 180s          # PC on this long without its light bar bridge = failed to boot (red)
 
 esphome:
   name: ${name}
@@ -78,6 +79,14 @@ lightbar_link:
   # it was changed in HA), as long as Light Bar Control is "SteamOS".
   on_steam_change:
     - script.execute: show_steamos
+
+# Short light bar animations over whatever the bar shows: PC waking, controller refused, PC
+# failed to boot. They leave the Light Bar entity alone. Told what happens by pc_state and wake.
+bar_status:
+  id: status_bar
+  light_id: lightbar
+  link_id: steamos_bar
+  boot_timeout: ${boot_timeout}
 
 # Encrypted, but with no key built in: Home Assistant gives each board its own key the first
 # time it connects (when you click Add). The key is kept in flash. Until then the board accepts
@@ -131,6 +140,19 @@ switch:
             lambda: return id(pc_state).state == "On";
           then:
             - script.execute: { id: press_power, ms: !lambda "return ${short_press_ms};" }
+
+  # The waking, refused and failed boot animations on the light bar.
+  - platform: template
+    id: status_animations
+    name: "Status Animations"
+    icon: mdi:led-strip
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
+    entity_category: config
+    on_turn_on:
+      - lambda: id(status_bar).set_enabled(true);
+    on_turn_off:
+      - lambda: id(status_bar).set_enabled(false);
 
   # Extra detail in the logs for controller wake, the SteamOS light bar link and PC state.
   # For testing and bug reports; off by default and kept across restarts.
@@ -385,6 +407,7 @@ script:
                 id(night_scale) = s;
                 auto *strip = id(lightbar_strip);
                 strip->set_correction(s, s, s);
+                id(status_bar).set_dim(s);
                 strip->schedule_show();
             - delay: !lambda "return ${night_fade_ms} / 20;"
 
@@ -540,8 +563,10 @@ text_sensor:
             - script.stop: arm_wake
             - script.stop: check_wake
             - controller_wake.stop: wake
+            - lambda: id(status_bar).set_pc_on(true);
             - script.execute: steamos_lightbar
           else:
+            - lambda: id(status_bar).set_pc_on(false);
             - script.execute: arm_wake
 
   - platform: template
@@ -575,17 +600,34 @@ text_sensor:
       if (id(bridge_status).has_state() && id(bridge_status).state == s) return {};
       return s;
 
-  # Troubleshooting the USB link from the PC: bytes received, good and bad lines.
+  # The USB link from the PC in words. HA's Activity panel lists every change of a text sensor, so
+  # the byte and line counts, which change all the time, go to the logs instead: whenever the
+  # status changes, and every 30 s with Debug Logging on.
   - platform: template
     id: usb_link_stats
     name: "USB Link"
     icon: mdi:usb
     entity_category: diagnostic
     update_interval: 5s
-    # Only while the PC is on: when it's off the link is idle and only the "s ago" would change.
+    # Only while the PC is on, and once it has had time to boot: until then keep the last answer.
     lambda: |-
-      if (id(pc_state).state != "On" && id(usb_link_stats).has_state()) return {};
-      return id(steamos_bar).link_stats();
+      static uint32_t on_since = 0, last_log = 0;
+      const uint32_t now = millis();
+      if (id(pc_state).state != "On") {
+        on_since = 0;
+        if (id(usb_link_stats).has_state()) return {};
+        return std::string("PC not on yet");
+      }
+      if (on_since == 0) on_since = now;
+      const std::string s = id(steamos_bar).link_status();
+      if (s != "Working" && now - on_since < 90000) return {};
+      if (now - last_log >= 30000) {
+        last_log = now;
+        ESP_LOGV("lightbar_link", "USB link: %s", id(steamos_bar).link_stats().c_str());
+      }
+      if (id(usb_link_stats).has_state() && id(usb_link_stats).state == s) return {};
+      ESP_LOGI("lightbar_link", "USB link: %s (%s)", s.c_str(), id(steamos_bar).link_stats().c_str());
+      return s;
 
   # HA's sun (sun.sun: above_horizon / below_horizon), for night mode "Sunset to Sunrise".
   - platform: homeassistant
@@ -651,6 +693,8 @@ controller_wake:
     - text_sensor.template.publish:
         id: last_seen
         state: !lambda return address + " (" + kind + ")";
+  on_controller_refused:
+    - lambda: id(status_bar).refused();
   on_controller_detected:
     - if:
         condition:
@@ -661,6 +705,7 @@ controller_wake:
               state: !lambda return address + " (" + kind + ")";
           - script.execute: { id: press_power, ms: !lambda "return ${short_press_ms};" }
           - controller_wake.stop: wake
+          - lambda: id(status_bar).wake_started();
           - script.execute: check_wake
 
 text:

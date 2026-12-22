@@ -16,6 +16,7 @@ static const char *const EFFECT_NAMES[EFFECT_COUNT] = {"off",    "manual", "norm
                                                        "breath", "patrol", "factory", "demo"};
 static constexpr uint32_t PREF_HASH = 0x4C42534BUL;  // "LBSK"
 static constexpr uint32_t HELLO_INTERVAL_MS = 2000;
+static constexpr uint32_t LINK_QUIET_MS = 90000;
 
 void LightbarLink::setup() {
   this->pref_ = global_preferences->make_preference<BarState>(PREF_HASH, true);
@@ -231,6 +232,16 @@ std::string LightbarLink::link_stats() const {
     n += snprintf(buf + n, sizeof(buf) - n, " %02X", this->recent_[idx % k]);
   }
   return buf;
+}
+
+const char *LightbarLink::link_status() const {
+  const uint32_t now = millis();
+  if (this->got_line_ && now - this->last_line_ms_ < LINK_QUIET_MS)
+    return "Working";
+  // The bridge sends every 2 s, so bytes this recent without a good line are not just noise.
+  if (this->rx_bytes_ > 0 && now - this->last_rx_ms_ < 10000)
+    return "Garbled data from the PC";
+  return "Nothing from the PC";
 }
 
 std::string LightbarLink::bridge_status() const {

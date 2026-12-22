@@ -125,6 +125,8 @@ up in Home Assistant with:
 | Night Mode Active | binary_sensor | Whether the bar is dimmed now |
 | Light Bar Bridge Update | binary_sensor (update) | The PC's light bar bridge is older than this firmware's |
 | Light Bar Bridge | text_sensor | Bridge version on the PC compared with the firmware's (diagnostic) |
+| Status Animations | switch | Waking, refused and failed boot animations on the bar (config) |
+| USB Link | text_sensor | Light bar link in words; counts go to the logs, because HA's Activity lists every change of a text sensor (diagnostic) |
 | Debug Logging | switch | VERBOSE logs for controller wake, light bar link, PC state (config) |
 | Last Wake Controller | text_sensor | Diagnostic |
 | Light Bar | light | The ARGB bar, with effects. Under SteamOS control it mirrors Steam's on/off, colour and brightness |
@@ -179,6 +181,14 @@ with earlier setups, so phase 2 stays entirely in user space:
    (`time: homeassistant`), and for "Sunset to Sunrise" the board reads HA's `sun.sun` (so HA's
    home location, nothing stored on the board); a 15 s check and every settings change decide whether it is on, and
    the change fades over 2 s.
+
+7. **Status animations** (`bar_status` component): drawn straight to the strip, over the light. While
+   one runs, the component holds back the light's `loop()` and writes raw frames itself, so the
+   light entity, the mirror in HA and Steam's updates are untouched and show again when it ends.
+   `status_logic.h` decides what to show and has no ESPHome in it, so it can be tested on a PC.
+   The bar's SATA power sets what is possible: nothing shows while the PC is off, so a refused
+   controller is remembered and shown at the next power-on, and a PC that gets no power at all
+   can't be shown as failed. "Failed" means no message from the bridge 3 minutes after power-on.
 
 ### The prototype's approach
 The prototype has a `steam_bar_composer` component driven by a Home Assistant action

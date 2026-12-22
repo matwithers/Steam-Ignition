@@ -10,7 +10,7 @@ external_components:
   - source:
       type: local
       path: components
-    components: [controller_wake, lightbar_link]
+    components: [bar_status, controller_wake, lightbar_link]
 
 esphome:
   project:

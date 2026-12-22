@@ -8,6 +8,7 @@ Needs **ESPHome 2026.12 or newer**.
 | `c0m4t-ignition.yaml` | The firmware's core config |
 | `c0m4t-ignition.factory.yaml` | What releases are built from (core + Wi-Fi setup + updates) |
 | `c0m4t-ignition.adopt.yaml` | What the Device Builder uses after "Take Control" |
+| `components/bar_status/` | External component: status animations on the light bar |
 | `components/controller_wake/` | External component: wakes the PC when a paired controller is switched on |
 | `reference/steam-machine-control.yaml` | First prototype config, kept unchanged for reference |
 
@@ -28,6 +29,7 @@ Needs **ESPHome 2026.12 or newer**.
 | SteamOS Light Bar | diagnostic | What SteamOS last asked for, and whether the PC is still sending |
 | Light Bar Bridge Update | binary sensor (update) | On when the light bar bridge on the PC (`linux/`) is older than the one this firmware goes with. See [Updates](#updates) |
 | Light Bar Bridge | diagnostic | The bridge's version on the PC: Up to date (v2), Out of date (v1, latest v2), Newer than the firmware, or Not heard from yet |
+| USB Link | diagnostic | The light bar link from the PC: Working, Garbled data from the PC, or Nothing from the PC. Keeps its last answer while the PC is off or booting, and waits 90 s before saying the link is gone. Byte and message counts are in the logs |
 | Firmware | update | New releases, one click to install |
 | Setup Status | text sensor | What still needs setting up, or Ready |
 | Wake on Controller | switch (config) | Turn controller wake on or off |
@@ -38,6 +40,7 @@ Needs **ESPHome 2026.12 or newer**.
 | Clear Controllers | button (config) | Empties all 4 slots |
 | Wake Guard Time | number (config) | Seconds to ignore controllers after the PC turns off (default 60) |
 | Light Bar LEDs | number (config) | How many LEDs the light bar has (default 28, up to 120). Steam's 17 zones and the HA effects stretch across them. Takes effect straight away and is kept across restarts |
+| Status Animations | switch (config) | The waking, refused and failed boot animations on the light bar. On by default. See [Status animations](#status-animations) |
 | Force Off | button (config) | 6 second press, hardware force off |
 | Debug Logging | switch (config) | More detail in the logs for controller wake, the light bar link and PC state. Off by default, kept across restarts. See [Debug logging](#debug-logging) |
 | Allowed Controllers | diagnostic | The list as the board understood it, and a warning if an address was mistyped |
@@ -98,6 +101,25 @@ automation:
         data:
           rgb_color: "{{ state_attr('light.c0m4t_ignition_light_bar', 'rgb_color') }}"
 ```
+
+### Status animations
+
+Short animations over whatever the bar is showing, from Steam or HA:
+
+| Animation | When |
+|---|---|
+| **Blue pulse** | An allowed controller is waking the PC. Until the light bar bridge on the PC starts (30 s if this PC has never run it) |
+| **Three amber flashes** | A controller that isn't in the Controller slots tried to wake the PC. The bar has no power while the PC is off, so they show when the PC is switched on within 2 minutes |
+| **Red pulse** | The PC has been on for 3 minutes and its light bar bridge hasn't been heard from, so it probably hasn't booted. Until the bridge starts or the PC goes off |
+
+- They use the bar's brightness, but at least 60 %, dimmed by night mode. If the bar is switched
+  off, or **Night Mode Brightness** is 0 %, they don't show.
+- The **Light Bar** entity doesn't change, so automations that follow the bar aren't affected.
+- The red pulse only works on a PC that has run the bridge, and only from power-on: a restart that
+  hangs isn't noticed, as the power LED stays on. A PC that gets no power at all can't show it either,
+  because the bar is dark then too.
+- It can't tell a failed boot from anything else that doesn't run the bridge, such as Windows, the
+  BIOS setup screen, or an uninstalled bridge. If that applies, switch **Status Animations** off.
 
 ## Install (no YAML, no Device Builder)
 
@@ -171,7 +193,8 @@ What it adds (log level VERBOSE for these tags; everything else stays at DEBUG):
 - `controller_wake`: every Bluetooth (HCI) command and its result, BLE adverts from allowed
   or bonded devices, adverts dropped for weak signal, calls ignored during the cooldown, and
   every 30 s while listening a summary of how many adverts the radio heard.
-- `lightbar_link`: every line SteamOS sends over USB, as received.
+- `lightbar_link`: every line SteamOS sends over USB, as received, and every 30 s the link's byte
+  and message counts.
 - `pc_state`: every change of the motherboard power LED, with the time since the last one
   (handy for checking sleep detection: a blinking LED shows as changes a second or so apart).
 
@@ -237,6 +260,8 @@ controller_wake:
   min_rssi: -100         # ignore weaker BLE adverts
   on_controller_detected:   # address, kind ("classic", "ble", "ble-directed")
     - logger.log: "wake!"
+  on_controller_refused:    # a game controller that isn't on the allowed list
+    - logger.log: "refused"
   on_device_seen:           # every Classic call / directed advert, allowed or not
     - logger.log: "seen"
 ```

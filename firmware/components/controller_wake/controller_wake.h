@@ -73,6 +73,9 @@ class ControllerWake : public Component {
   void add_on_seen_callback(std::function<void(const std::string &, const std::string &)> &&cb) {
     this->seen_callback_.add(std::move(cb));
   }
+  void add_on_refused_callback(std::function<void(const std::string &, const std::string &)> &&cb) {
+    this->refused_callback_.add(std::move(cb));
+  }
 
   // Called from the Bluetooth controller task.
   int on_hci_packet_(uint8_t *data, uint16_t len);
@@ -86,7 +89,7 @@ class ControllerWake : public Component {
   void queue_cmd_(uint16_t opcode, const uint8_t *params, size_t len);
   void send_pending_cmds_();
   void handle_event_(const RxEvent &ev);
-  void report_(const BdAddr &addr, const char *kind, bool allowed);
+  void report_(const BdAddr &addr, const char *kind, bool allowed, bool controller = true);
   bool is_allowed_(const BdAddr &addr) const;
   bool in_list_locked_(const BdAddr &addr) const;
 
@@ -121,6 +124,7 @@ class ControllerWake : public Component {
 
   CallbackManager<void(const std::string &, const std::string &)> detected_callback_;
   CallbackManager<void(const std::string &, const std::string &)> seen_callback_;
+  CallbackManager<void(const std::string &, const std::string &)> refused_callback_;
 };
 
 class DetectedTrigger : public Trigger<std::string, std::string> {
@@ -135,6 +139,14 @@ class SeenTrigger : public Trigger<std::string, std::string> {
  public:
   explicit SeenTrigger(ControllerWake *parent) {
     parent->add_on_seen_callback(
+        [this](const std::string &address, const std::string &kind) { this->trigger(address, kind); });
+  }
+};
+
+class RefusedTrigger : public Trigger<std::string, std::string> {
+ public:
+  explicit RefusedTrigger(ControllerWake *parent) {
+    parent->add_on_refused_callback(
         [this](const std::string &address, const std::string &kind) { this->trigger(address, kind); });
   }
 };

@@ -30,6 +30,7 @@ CONF_COOLDOWN = "cooldown"
 CONF_MIN_RSSI = "min_rssi"
 CONF_ON_CONTROLLER_DETECTED = "on_controller_detected"
 CONF_ON_DEVICE_SEEN = "on_device_seen"
+CONF_ON_CONTROLLER_REFUSED = "on_controller_refused"
 
 controller_wake_ns = cg.esphome_ns.namespace("controller_wake")
 ControllerWake = controller_wake_ns.class_("ControllerWake", cg.Component)
@@ -38,6 +39,9 @@ DetectedTrigger = controller_wake_ns.class_(
 )
 SeenTrigger = controller_wake_ns.class_(
     "SeenTrigger", automation.Trigger.template(cg.std_string, cg.std_string)
+)
+RefusedTrigger = controller_wake_ns.class_(
+    "RefusedTrigger", automation.Trigger.template(cg.std_string, cg.std_string)
 )
 
 StartAction = controller_wake_ns.class_("StartAction", automation.Action)
@@ -73,6 +77,10 @@ CONFIG_SCHEMA = cv.All(
             cv.Optional(CONF_ON_DEVICE_SEEN): automation.validate_automation(
                 {cv.GenerateID(CONF_TRIGGER_ID): cv.declare_id(SeenTrigger)}
             ),
+            # A game controller that is not on the allowed list tried to wake the PC.
+            cv.Optional(CONF_ON_CONTROLLER_REFUSED): automation.validate_automation(
+                {cv.GenerateID(CONF_TRIGGER_ID): cv.declare_id(RefusedTrigger)}
+            ),
         }
     ).extend(cv.COMPONENT_SCHEMA),
     cv.only_on_esp32,
@@ -99,6 +107,11 @@ async def to_code(config):
             trigger, [(cg.std_string, "address"), (cg.std_string, "kind")], conf
         )
     for conf in config.get(CONF_ON_DEVICE_SEEN, []):
+        trigger = cg.new_Pvariable(conf[CONF_TRIGGER_ID], var)
+        await automation.build_automation(
+            trigger, [(cg.std_string, "address"), (cg.std_string, "kind")], conf
+        )
+    for conf in config.get(CONF_ON_CONTROLLER_REFUSED, []):
         trigger = cg.new_Pvariable(conf[CONF_TRIGGER_ID], var)
         await automation.build_automation(
             trigger, [(cg.std_string, "address"), (cg.std_string, "kind")], conf

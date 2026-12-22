@@ -48,6 +48,9 @@ class LightbarLink : public Component, public uart::UARTDevice {
   /// One colour that stands for the bar: the colour its effects are built from, or for
   /// per-LED colours the average of the lit ones. False for rainbow, which has no one colour.
   bool main_color(Color &out) const;
+  /// The last such colour Steam set, for while it shows rainbow. False if there hasn't been one
+  /// since the board started.
+  bool last_main_color(Color &out) const;
 
   /// The effect in Home Assistant's list that looks most like Steam's current one ("None" for
   /// plain colours), for when HA takes the bar over.
@@ -81,6 +84,7 @@ class LightbarLink : public Component, public uart::UARTDevice {
 
  protected:
   void handle_line_();
+  void remember_main_color_();
   void render_effect_(uint8_t effect, uint32_t elapsed, Color *out);
 
   int num_leds_{24};
@@ -97,6 +101,8 @@ class LightbarLink : public Component, public uart::UARTDevice {
   bool got_line_{false};
   bool resuming_{true};  // no good line yet since boot or since the PC was last quiet
   uint32_t effect_start_ms_{0};
+  Color last_main_{};
+  bool have_last_main_{false};
   uint32_t last_hello_ms_{0};
 
   uint32_t rx_bytes_{0};

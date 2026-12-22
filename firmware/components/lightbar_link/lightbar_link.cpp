@@ -39,7 +39,23 @@ void LightbarLink::setup() {
       px[2] = 255;
     }
   }
+  this->remember_main_color_();
   this->effect_start_ms_ = millis();
+}
+
+void LightbarLink::remember_main_color_() {
+  Color c;
+  if (this->main_color(c)) {
+    this->last_main_ = c;
+    this->have_last_main_ = true;
+  } else if (!this->have_last_main_) {
+    // Rainbow since the board started: Steam still sends the colour that was set before it.
+    const auto &px = this->state_.rgb[0];
+    if (px[0] || px[1] || px[2]) {
+      this->last_main_ = Color(px[0], px[1], px[2]);
+      this->have_last_main_ = true;
+    }
+  }
 }
 
 void LightbarLink::dump_config() {
@@ -212,6 +228,7 @@ void LightbarLink::handle_line_() {
     this->have_state_ = true;
     this->dirty_ = true;
     this->changed_ms_ = now;
+    this->remember_main_color_();
     ESP_LOGD(TAG, "From SteamOS: %s", this->describe().c_str());
     this->change_callbacks_.call();
   }
@@ -392,6 +409,12 @@ bool LightbarLink::main_color(Color &out) const {
       return true;
     }
   }
+}
+
+bool LightbarLink::last_main_color(Color &out) const {
+  if (this->have_last_main_)
+    out = this->last_main_;
+  return this->have_last_main_;
 }
 
 const char *LightbarLink::own_effect() const {

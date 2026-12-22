@@ -76,7 +76,7 @@ off instead; that changes Light Bar Control too.
 | Aurora | Curtains of green, teal and violet | Its own |
 | Ocean | Deep blue swell with pale crests | Its own |
 | Synthwave | Pink, purple and cyan, with a bright beat running through | Its own |
-| SteamOS | What Steam set | Steam's |
+| SteamOS | What Steam set. Picking it hands the bar back to Steam, the same as **Light Bar Control** "SteamOS" | Steam's |
 
 Breathe, Rainbow and Patrol are the kinds of effect Steam has, but drawn separately, so they
 don't move at exactly the same speed as Steam's.
@@ -89,7 +89,7 @@ use it in automations like any other light:
 - **On/off:** off when Steam switches the bar off (or sets it to black), on when it is lit.
 - **Colour:** one colour that stands for the bar. For a single colour (or breath, patrol and so
   on) that is Steam's colour; if Steam sets different colours along the bar, their average.
-  Rainbow has no one colour, so the entity keeps the last one.
+  Rainbow has no one colour, so the entity shows the last one Steam set.
 - **Brightness:** Steam's brightness setting.
 - **Effect:** "SteamOS".
 

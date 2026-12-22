@@ -340,10 +340,25 @@ script:
                   // Steam's brightness is applied by the light (render() leaves it out).
                   call.set_brightness(bar->brightness());
                   Color c;
-                  if (bar->main_color(c))  // rainbow keeps the last colour
+                  // Rainbow has no one colour: show Steam's last one, not one picked in HA.
+                  if (bar->main_color(c) || bar->last_main_color(c))
                     call.set_rgb(c.r / 255.0f, c.g / 255.0f, c.b / 255.0f);
                 }
                 call.perform();
+
+  # The "SteamOS" effect has started. If it was picked on the light in HA, that hands the bar back
+  # to Steam, the same as Light Bar Control does, and the light takes on Steam's colour.
+  - id: steamos_effect_started
+    mode: restart
+    then:
+      - delay: 1ms  # not from inside the light's own update
+      - if:
+          condition:
+            lambda: return id(lightbar_source).current_option() != "SteamOS";
+          then:
+            - select.set: { id: lightbar_source, option: "SteamOS" }
+          else:
+            - script.execute: show_steamos
 
   # Light Bar Control changed to "Home Assistant": the "SteamOS" effect would go on following
   # Steam, so carry on with the nearest effect of our own. The colour is already Steam's.
@@ -1058,4 +1073,7 @@ light:
       - addressable_lambda:
           name: "SteamOS"
           update_interval: 20ms
-          lambda: id(steamos_bar).render(it);
+          lambda: |-
+            if (initial_run)
+              id(steamos_effect_started).execute();
+            id(steamos_bar).render(it);

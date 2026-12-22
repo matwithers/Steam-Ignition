@@ -28,6 +28,7 @@ substitutions:
   short_press_ms: "250"       # power on / sleep / wake
   long_press_ms: "6000"       # hardware force off
   blink_window_ms: "3500"     # LED changes closer together than this = blinking = asleep
+  blink_confirm_ms: "8000"    # and it must keep that up this long; a restart can flicker it too
   night_fade_ms: "2000"       # how long the light bar takes to fade into and out of night mode
   boot_timeout: 180s          # PC on this long without its light bar bridge = failed to boot (red)
 
@@ -594,19 +595,30 @@ interval:
           const uint32_t window = ${blink_window_ms};
           const bool led = id(power_led).state;
           const bool blinking = id(led_prev_edge_ms) != 0 && (now - id(led_prev_edge_ms)) < window;
+          static uint32_t blinking_since = 0;
+          if (!blinking) {
+            blinking_since = 0;
+          } else if (blinking_since == 0) {
+            blinking_since = now;
+          }
+          // With "Inferred", the bridge has usually said what is coming, so there is no need to wait.
+          const bool ask_bridge = id(sleep_detection).current_option() == "Inferred" && id(use_bridge).state;
+          const bool told = ask_bridge && id(steamos_bar).pc_is_leaving();
           std::string s;
           if (blinking) {
+            const bool sleeping = id(pc_state).has_state() && id(pc_state).state == "Sleeping";
+            if (!sleeping && now - blinking_since < ${blink_confirm_ms})
+              return;
             s = "Sleeping";
           } else if (led) {
             s = "On";
-          } else if (id(led_last_edge_ms) != 0 && (now - id(led_last_edge_ms)) < window) {
+          } else if (!told && id(led_last_edge_ms) != 0 && (now - id(led_last_edge_ms)) < window) {
             return;  // just went dark: wait to see whether it starts blinking
           } else {
             // Steady off: the PC is off, or asleep on a board whose LED is dark in sleep.
             const uint32_t dark_at = id(led_last_edge_ms);
             const bool forced_off = id(force_off_ms) != 0 && dark_at - id(force_off_ms) < 10000;
-            const bool asleep = id(sleep_detection).current_option() == "Inferred" && id(use_bridge).state &&
-                                !forced_off && id(steamos_bar).dark_means_asleep();
+            const bool asleep = ask_bridge && !forced_off && id(steamos_bar).dark_means_asleep();
             s = asleep ? "Sleeping" : "Off";
           }
           if (!id(pc_state).has_state() || id(pc_state).state != s)

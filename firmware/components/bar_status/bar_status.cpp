@@ -69,7 +69,7 @@ void BarStatus::loop() {
     leaving = this->chosen_(Anim::LOOK_SLEEP);
   }
   // Ask the PC to wait that long before it sleeps, but only if there is something to see.
-  this->link_->set_sleep_hold(this->chosen_(Anim::LOOK_SLEEP) != Anim::NONE && this->bar_lit_() ? SLEEP_LOOK_MS : 0);
+  this->link_->set_sleep_hold(this->chosen_(Anim::LOOK_SLEEP) != Anim::NONE && this->dim_ > 0.0f ? SLEEP_LOOK_MS : 0);
 
   const Anim anim = this->logic_.update(now, this->link_counters_(), leaving);
   if (anim != this->last_) {
@@ -85,8 +85,12 @@ void BarStatus::loop() {
   }
 
   const light::LightState *look = this->look_(anim);
-  const bool wanted = look != nullptr ? look->remote_values.is_on() : this->logic_.animations_on;
-  const bool show = anim != Anim::NONE && wanted && this->bar_lit_();
+  // A bar darkened by night mode stays dark, and one that is switched off (in Steam or HA) shows no
+  // animations. Looks have their own switches and show anyway: Steam switches the bar off on its
+  // way to sleep, just when the sleep look is due.
+  const bool wanted = look != nullptr ? look->remote_values.is_on()
+                                      : this->logic_.animations_on && this->light_->remote_values.is_on();
+  const bool show = anim != Anim::NONE && wanted && this->dim_ > 0.0f;
   if (!show) {
     if (this->drawing_)
       this->release_();

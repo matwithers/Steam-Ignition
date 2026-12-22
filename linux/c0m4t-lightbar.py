@@ -49,13 +49,17 @@ import time
 # Bump this whenever the bridge changes in a way users should install. It is sent to the board
 # with every message; the firmware is built with the same number (read from this file), so
 # Home Assistant can show "Light Bar Bridge: Out of date" when the PC has an older copy.
-BRIDGE_VERSION = 4
+BRIDGE_VERSION = 5
 
 LEDS_DIR = "/sys/class/leds"
 STAGE_DIR = "/run/c0m4t-ignition/leds"   # tmpfs copy that is mounted over LEDS_DIR
 SAVE_FILE = "/var/lib/c0m4t-ignition/last-settings.json"
 RUN_FILE = "/run/c0m4t-ignition/bridge"  # "<pid> <ms>": the running bridge, for --going-to-sleep
 MAX_SLEEP_HOLD_MS = 5000                 # never hold up sleep for longer than this
+STEADY_S = 3.0                           # unchanged this long: a look, not a step in a fade
+SLEEP_FADE_S = 10.0                      # a fade this close to sleep is Steam's, not the user's
+SHUTDOWN_FADE_S = 30.0                   # the same for shutdown, which can take a while
+WAKE_WAIT_S = 30.0                       # how long to wait for Steam to undo it after waking
 SLEEP_WAIT_S = 30.0                      # told to sleep but still awake after this: carry on
 SAVE_AFTER_S = 5.0                       # save once unchanged this long (skips Steam's fades)
 SRC_LEDS = 17                            # Steam's light bar has 17 RGB LEDs
@@ -282,6 +286,12 @@ class LightBarState:
         self.pixels = pixels
         return True
 
+    def level(self):
+        """How bright the bar is, 0-255, 0 if it shows nothing (like the board's is_lit())."""
+        if not self.enabled or not (self.effect == "rainbow" or any(map(any, self.pixels))):
+            return 0
+        return self.brightness_scale
+
     def settings(self):
         """Every setting as Steam wrote it, for save_settings(). Each LED gets the newest value
         of the shared ones, because Steam may have written only one LED's file."""
@@ -323,6 +333,32 @@ def stop_reason(run=subprocess.run):
     if any(t in jobs for t in ("reboot.target", "soft-reboot.target", "kexec.target")):
         return "reboot"
     return "stop"
+
+
+class SteamFade:
+    """Steam fades the bar to nothing on its way to sleep or shutdown, and undoes that some time
+    after waking or starting. This remembers the look from before the fade, so the board can show
+    it as soon as the bar has power again."""
+
+    def __init__(self):
+        self.current = None   # (line, level, since)
+        self.steady = None    # (line, level, until): the last lit look that wasn't part of a fade
+
+    def update(self, line, level, now):
+        if self.current is not None and self.current[0] == line:
+            return
+        if self.current is not None:
+            old, old_level, since = self.current
+            if old_level > 0 and now - since >= STEADY_S:
+                self.steady = (old, old_level, now)
+        self.current = (line, level, now)
+
+    def before(self, now, within=SLEEP_FADE_S):
+        """The look from before the fade, or None if the bar hasn't just been faded."""
+        if (self.steady is not None and now - self.steady[2] <= within
+                and self.current[1] < self.steady[1]):
+            return self.steady[0]
+        return None
 
 
 def time_asleep():
@@ -453,6 +489,7 @@ class Board:
         self.port = None
         self.leds = DEFAULT_TARGET_LEDS
         self.next_scan = 0.0
+        self.hurry_until = 0.0        # look for the board more often until then
         self.rxbuf = b""
         self.ok_count = None          # the board's count of messages it understood
         self.ok_changed = 0.0
@@ -466,7 +503,8 @@ class Board:
     def find(self):
         if time.monotonic() < self.next_scan:
             return False
-        self.next_scan = time.monotonic() + 5.0
+        now = time.monotonic()
+        self.next_scan = now + (1.0 if now < self.hurry_until else 5.0)
         for port in candidate_ports():
             try:
                 fd = open_port(port)
@@ -526,8 +564,10 @@ class Board:
             log(f"Bridge version {BRIDGE_VERSION} matches the board's firmware")
 
     def heard(self):
-        """Start the deaf() checks afresh, after a time without sending."""
+        """Start the deaf() checks afresh, after a time without sending. If the PC slept, its USB
+        ports are coming back about now, so find the board again quickly."""
         self.last_hello = self.ok_changed = time.monotonic()
+        self.hurry_until, self.next_scan = self.last_hello + 20.0, 0.0
 
     def deaf(self):
         """Why the link looks broken, or None. The board says hello every 2 s, so silence (or
@@ -651,6 +691,8 @@ def main():
     raw_seen = raw_snapshot(root) if args.raw else None
     run_file_hold = None
     paused = None  # after "SLEEP": (when, time_asleep() then)
+    fade = SteamFade()
+    held = None    # after waking: (the look from before sleep, Steam's faded one, until)
     try:
         while not stop:
             changed = state.refresh()
@@ -664,7 +706,8 @@ def main():
             if changed:
                 unsaved_since = time.monotonic()
             if (can_save and unsaved_since is not None
-                    and time.monotonic() - unsaved_since >= SAVE_AFTER_S):
+                    and time.monotonic() - unsaved_since
+                    >= (SAVE_AFTER_S if state.level() else SHUTDOWN_FADE_S)):
                 unsaved_since = None
                 settings = state.settings()
                 if settings != saved:
@@ -673,8 +716,13 @@ def main():
             if board.sleep_hold_ms != run_file_hold:
                 run_file_hold = board.sleep_hold_ms
                 write_run_file(run_file_hold)
+            line = state_line(state)
+            fade.update(line, state.level(), time.monotonic())
             if sleep_asked:
                 sleep_asked.clear()
+                before = fade.before(time.monotonic())
+                if before and board.connected():
+                    board.send(before)
                 if board.connected() and board.send(b"SLEEP\n"):
                     log("The PC is going to sleep; told the board")
                     paused = (time.monotonic(), time_asleep())
@@ -684,13 +732,21 @@ def main():
                         and time.monotonic() - paused[0] < SLEEP_WAIT_S):
                     time.sleep(POLL_S)
                     continue
+                # Steam's fade may only have finished after "SLEEP". It undoes it when it's ready.
+                before = fade.before(paused[0]) or fade.before(time.monotonic())
+                if before:
+                    held = (before, line, time.monotonic() + WAKE_WAIT_S)
                 paused, last_line = None, None
                 board.heard()
+            if held:
+                if line == held[1] and time.monotonic() < held[2]:
+                    line = held[0]
+                else:
+                    held = None
             if not board.connected() and not board.find():
                 time.sleep(0.5)
                 continue
             now = time.monotonic()
-            line = state_line(state)
             problem = board.deaf()
             if problem:
                 log(f"The board on {board.port} {problem}; reopening the port")
@@ -707,7 +763,10 @@ def main():
             time.sleep(POLL_S)
     finally:
         if stop and board.connected():
+            before = fade.before(time.monotonic(), SHUTDOWN_FADE_S)
             reason = stop_reason()
+            if before and reason != "stop":
+                board.send(before)
             if board.send(f"BYE {reason}\n".encode("ascii")):
                 log(f"Told the board: stopping ({reason})")
         board.close()

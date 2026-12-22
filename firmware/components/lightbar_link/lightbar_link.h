@@ -102,6 +102,10 @@ class LightbarLink : public Component, public uart::UARTDevice {
     return this->pc_bridge_version_ >= PC_WORD_BRIDGE_VERSION &&
            (this->pc_word_ == PcWord::RUNNING || this->pc_word_ == PcWord::GOING_TO_SLEEP);
   }
+  /// The PC has said that it is about to sleep or shut down.
+  bool pc_is_leaving() const {
+    return this->pc_word_ == PcWord::GOING_TO_SLEEP || this->pc_word_ == PcWord::SHUTTING_DOWN;
+  }
   /// How long the PC should wait after "SLEEP" before it sleeps, for a light bar look.
   void set_sleep_hold(uint32_t ms) { this->sleep_hold_ms_ = ms; }
 

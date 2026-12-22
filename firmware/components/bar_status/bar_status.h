@@ -69,8 +69,6 @@ class BarStatus : public Component {
   }
   /// The moment, or NONE if its look is switched off.
   Anim chosen_(Anim moment) const;
-  /// False for a bar that is switched off (in Steam or HA) or darkened by night mode: it stays dark.
-  bool bar_lit_() const { return this->dim_ > 0.0f && this->light_->remote_values.is_on(); }
   void draw_(Anim anim, uint32_t elapsed);
   void draw_look_(const light::LightColorValues &values, uint32_t effect);
   void release_();

@@ -187,8 +187,9 @@ automation:
 ### Power and sleep hooks
 
 **PC Event** fires when the PC powers on, powers off, goes to sleep or wakes. It waits for the power
-LED, so a power-off or sleep event comes about 4 seconds after the LED goes dark. Restarting the PC
-fires nothing, because the LED stays on.
+LED, so it never fires for something that didn't happen. When the bridge has said what is coming, the
+event follows the LED within a second. Without that (no bridge, or a crash) it takes about 4 seconds,
+or 8 on a board whose LED blinks in sleep. Restarting the PC fires nothing, because the LED stays on.
 
 ```yaml
 automation:
@@ -225,7 +226,8 @@ effects run at **Light Bar Speed**.
 
 - Power Off and Sleep looks need the light bar bridge (v4 or newer), as the bar loses power once the
   PC is off or asleep.
-- Night mode dims the looks. If the bar is switched off, they don't show.
+- Night mode dims the looks. They show even if the bar is switched off, because Steam switches it off
+  on its way to sleep. There can be a short dark moment before the sleep look for the same reason.
 
 **PC Sleep Detection** "Inferred" also needs bridge v4. The bridge says goodbye at shutdown but is only
 frozen in sleep, so a dark LED without a goodbye means asleep. A crash, a mains cut or holding the

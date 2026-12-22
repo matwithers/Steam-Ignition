@@ -13,9 +13,9 @@ Home Assistant as an ESPHome device.
 
 | Feature | How | Status |
 |---|---|---|
-| PC state (on / asleep / off) in Home Assistant | Reads the motherboard PWR LED header through an optocoupler. If the LED is dark in sleep, the light bar bridge on the PC says which one it is | Working on hardware |
-| Power on, power off, sleep and wake hooks | **PC Event** in Home Assistant for automations | Built; not yet confirmed on hardware |
-| Light bar looks for those four moments | Optional, off by default | **Sleep and wake looks don't show yet** on hardware; being looked into |
+| PC state (on / asleep / off) in Home Assistant | Reads the motherboard PWR LED header through an optocoupler. If the LED is dark in sleep, the light bar bridge on the PC says which one it is | On and off working on hardware; telling sleep from off is still being checked |
+| Power on, power off, sleep and wake hooks | **PC Event** in Home Assistant for automations | Built; being tested on hardware (one sleep showed as `power_off`) |
+| Light bar looks for those four moments | Optional, off by default | The sleep and wake looks didn't show in the first hardware test; fixed since (bridge v5), not yet confirmed |
 | Power on, sleep, wake, force off from Home Assistant | Pulses the motherboard PWR SW header through an optocoupler | Power press working on hardware; sleep and force off from HA not yet checked |
 | Case power button and power LED | Wired through the board in hardware, so they work even with the ESP32 off | Done (hardware) |
 | Wake on controller | While the PC is off or asleep the ESP32 takes the PC's Bluetooth address, so a paired controller that tries to reconnect reaches the ESP32 instead, which then presses power. Classic BT and BLE (Xbox). | Working on hardware with two 8BitDo Ultimate 2C (Classic BT). BLE (Xbox) not yet tested |
@@ -69,12 +69,12 @@ To let SteamOS drive the light bar, also install the bridge on the PC: [linux/RE
 The first release was 26.12.1 (v1.0). Everything planned since then is built; what's left is below.
 
 ### Fixing now
-- [ ] **Sleep and wake light bar looks:** on a real PC they didn't show, the bar went dark sooner when
-  going to sleep, and came back later on waking
+- [ ] **PC Sleep Detection:** one sleep on a real PC fired `power_off` instead of `sleep`
 
 ### Still to check on hardware
 - [ ] **PC Event** in Home Assistant for all four changes, above all sleep and wake
-- [ ] The power on and power off looks
+- [ ] The four light bar looks. Sleep and wake didn't show at first, because Steam fades the bar to 0
+  on its way to sleep; fixed in the firmware and bridge v5
 - [ ] Sleep and force off from Home Assistant
 - [ ] A BLE (Xbox) controller
 
@@ -97,7 +97,6 @@ Mat isn't convinced how useful these are (December 2026).
 - [x] **Night mode:** scheduled, sunset to sunrise, or by automation
 - [x] **Status animations:** waking, controller refused, failed boot
 - [x] **Bridge version check:** HA says when the PC needs the newer bridge
-- [x] **PC Sleep Detection:** tells sleep from off on PCs whose power LED goes dark in sleep
 - [x] **Debug Logging** switch in HA
 - [x] **Tidier Configuration panel** and a **dashboard card** for the light bar
 

@@ -5,8 +5,8 @@ Machine. **No kernel module, no OpenRGB, nothing to rebuild after a SteamOS upda
 
 > **Status: working on a real PC.** With no kernel module loaded, Steam (Big Picture) drives the
 > stand-in files, and its colours and effects show on the bar through the service and the board.
-> The install was still in place and running after a SteamOS update (to 3.9.10). The light bar's own looks for
-> sleep and wake (bridge v4) are not working on hardware yet, see
+> The install was still in place and running after a SteamOS update (to 3.9.10). The looks for sleep
+> and wake (bridge v5) are not confirmed on hardware yet, see
 > [the firmware README](../firmware/README.md#power-and-sleep-hooks).
 
 ## Files

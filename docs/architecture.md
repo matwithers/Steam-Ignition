@@ -16,8 +16,8 @@ The only direct signal is the motherboard **PWR LED** header, read on GPIO34 thr
 A small state machine in the firmware publishes this to Home Assistant as a `text_sensor` **PC State**
 ("On", "Sleeping", "Off") plus a simple `binary_sensor` **PC Power**.
 
-- Count LED edges. If the LED toggled in the last few seconds it is blinking, so the PC is
-  **Sleeping**. Steady on is **On**. Steady off for longer than the blink period is **Off**.
+- Count LED edges. If the LED keeps toggling for about 8 seconds it is blinking, so the PC is
+  **Sleeping** (a restart can flicker it too). Steady on is **On**. Steady off for longer than the blink period is **Off**.
 - If a PC dims rather than blinks, the opto sees a PWM signal: same edge counting works, with a
   short filter.
 - For boards where the LED is simply off in sleep, the light bar bridge on the PC gives a second
@@ -220,9 +220,10 @@ with earlier setups, so this stays entirely in user space:
    entity with no output (`bar_status/light.py`), so HA offers its usual colour, brightness and
    effect controls; on = use the look. The power-on and wake looks replace the blue pulse and end
    when the bridge is heard from (at least 4 s, or 30 s without a bridge), or when the bar is
-   changed in HA under HA control. **Not working on hardware yet:** in the first test the sleep and
-   wake looks didn't show and the bar's timing around sleep got worse. The power-off and sleep looks have to show *before* the bar loses
-   power, so they start on the bridge's `BYE off` and `SLEEP`. Suspend is quick, so the board asks
+   changed in HA under HA control. They show even if
+   the bar is switched off, because Steam fades it to 0 on its way to sleep (bridge v5 keeps the look from
+   before that fade). Not confirmed on hardware yet. The power-off and sleep looks have to show *before*
+   the bar loses power, so they start on the bridge's `BYE off` and `SLEEP`. Suspend is quick, so the board asks
    for 2 s (`hold=` in its hello, 0 with no sleep look) and the sleep service waits that long.
 
 8. **Effects from HA** (`bar_effects` component): one addressable_lambda effect each, drawn by

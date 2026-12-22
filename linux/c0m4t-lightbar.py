@@ -58,6 +58,7 @@ RUN_FILE = "/run/c0m4t-ignition/bridge"  # "<pid> <ms>": the running bridge, for
 MAX_SLEEP_HOLD_MS = 5000                 # never hold up sleep for longer than this
 STEADY_S = 3.0                           # unchanged this long: a look, not a step in a fade
 SLEEP_FADE_S = 10.0                      # a fade this close to sleep is Steam's, not the user's
+SHUTDOWN_FADE_S = 30.0                   # the same for shutdown, which can take a while
 WAKE_WAIT_S = 30.0                       # how long to wait for Steam to undo it after waking
 SLEEP_WAIT_S = 30.0                      # told to sleep but still awake after this: carry on
 SAVE_AFTER_S = 5.0                       # save once unchanged this long (skips Steam's fades)
@@ -334,9 +335,10 @@ def stop_reason(run=subprocess.run):
     return "stop"
 
 
-class SleepFade:
-    """Steam fades the bar to nothing on its way to sleep and undoes that some time after waking.
-    This remembers the look from before the fade, so the board can keep it for the wake."""
+class SteamFade:
+    """Steam fades the bar to nothing on its way to sleep or shutdown, and undoes that some time
+    after waking or starting. This remembers the look from before the fade, so the board can show
+    it as soon as the bar has power again."""
 
     def __init__(self):
         self.current = None   # (line, level, since)
@@ -351,9 +353,9 @@ class SleepFade:
                 self.steady = (old, old_level, now)
         self.current = (line, level, now)
 
-    def before(self, now):
+    def before(self, now, within=SLEEP_FADE_S):
         """The look from before the fade, or None if the bar hasn't just been faded."""
-        if (self.steady is not None and now - self.steady[2] <= SLEEP_FADE_S
+        if (self.steady is not None and now - self.steady[2] <= within
                 and self.current[1] < self.steady[1]):
             return self.steady[0]
         return None
@@ -689,7 +691,7 @@ def main():
     raw_seen = raw_snapshot(root) if args.raw else None
     run_file_hold = None
     paused = None  # after "SLEEP": (when, time_asleep() then)
-    fade = SleepFade()
+    fade = SteamFade()
     held = None    # after waking: (the look from before sleep, Steam's faded one, until)
     try:
         while not stop:
@@ -704,7 +706,8 @@ def main():
             if changed:
                 unsaved_since = time.monotonic()
             if (can_save and unsaved_since is not None
-                    and time.monotonic() - unsaved_since >= SAVE_AFTER_S):
+                    and time.monotonic() - unsaved_since
+                    >= (SAVE_AFTER_S if state.level() else SHUTDOWN_FADE_S)):
                 unsaved_since = None
                 settings = state.settings()
                 if settings != saved:
@@ -760,7 +763,10 @@ def main():
             time.sleep(POLL_S)
     finally:
         if stop and board.connected():
+            before = fade.before(time.monotonic(), SHUTDOWN_FADE_S)
             reason = stop_reason()
+            if before and reason != "stop":
+                board.send(before)
             if board.send(f"BYE {reason}\n".encode("ascii")):
                 log(f"Told the board: stopping ({reason})")
         board.close()

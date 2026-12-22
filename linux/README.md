@@ -76,8 +76,8 @@ partition is replaced. Nothing needs `steamos-readonly disable`.
    script with `--going-to-sleep`: the running bridge sends `SLEEP`, then stays quiet until the PC wakes
    (or 30 s, if it doesn't sleep after all). The service holds up sleep for as long as the board's hello
    asks (`hold=<ms>`, 2 s with a sleep look, 5 s at most). This is how the board tells sleep from off.
-   Steam fades the bar to brightness 0 on its way to sleep and undoes that after waking. So just before
-   `SLEEP` the bridge sends the look from before the fade, and keeps to it after waking until Steam
+   Steam fades the bar to brightness 0 on its way to sleep or shutdown and undoes that afterwards. So just
+   before `SLEEP`, `BYE off` or `BYE reboot` the bridge sends the look from before the fade, and keeps to it after waking until Steam
    writes again (30 s at most). The board can then light the bar as soon as it has power.
 
 The serial port is opened with `HUPCL` off and DTR/RTS cleared, and kept open, because the

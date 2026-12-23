@@ -17,7 +17,8 @@ know about it. It is the source of truth for GPIO numbers.
 | U4 + R5 | Single-gate buffer | Level shifts the ARGB data from 3.3 V to 5 V for the light bar. |
 | C2 | Electrolytic | Bulk decoupling on the light bar 5 V. |
 | F1 | Fuse | Protects the 5 V light bar supply. |
-| D1, R4, R6, C1 | | Supply / signal conditioning (D1 likely stops 5 V feeding back between SATA and USB). |
+| D1 | Diode | Across U3's input, the opposite way round to U3's internal LED, so it protects U3 if the motherboard PWR LED lead is plugged in backwards. Read from the board layout, see below. |
+| R4, R6, C1 | | Supply / signal conditioning. |
 | J1 | 2x4 header "FRONT PANEL" | Case front-panel cable and motherboard header (see below). |
 | J2 | SATA power (+5V, GND) | Powers the light bar. Silkscreen: **"USB POWERS ESP ONLY"**. |
 | J3 | 3-pin "LIGHTBAR" | 1 +5V, 2 DIN, 3 GND. ARGB output. |
@@ -90,6 +91,10 @@ The ESP32 has no native USB. The DevKit's USB socket goes to a USB-UART bridge (
   motherboard and BIOS**. Telling sleep from off needs a blinking LED or the light bar bridge's word
   (see `architecture.md`). On the test PC (AMI BIOS 2.22.1286, S3 sleep) the LED goes dark and the BIOS
   has no option to change that.
+- If **PC State** always says Off, check that the motherboard PWR LED lead isn't reversed on J1 (pin 5 is +,
+  pin 6 is -). Backwards, U3 can't see the LED. The case LED would stay dark too.
 
 ## Still to confirm
-- What D1 does exactly (SATA to ESP32 isolation is assumed).
+- What D1 is for. This was read from the copper of an earlier revision (Rev B) and the Rev H render, not
+  confirmed by the board's designer: its cathode goes to U3 pin 1 (LED+, after R3) and its anode to U3
+  pin 2 (LED-).

@@ -51,7 +51,7 @@ More detail: [docs/architecture.md](docs/architecture.md). Pinout and electrical
 | [`firmware/`](firmware/README.md) | ESPHome config and external components for the board |
 | [`firmware/reference/`](firmware/reference/) | The first working prototype config, kept for reference |
 | [`linux/`](linux/README.md) | PC-side light bar bridge for SteamOS |
-| [`home-assistant/`](home-assistant/light-bar-card.yaml) | Dashboard card for the light bar ([how to add it](firmware/README.md#dashboard-card)) |
+| [`home-assistant/`](home-assistant/light-bar-card.yaml) | Optional [light bar card](firmware/README.md#dashboard-card) and [settings dashboard](firmware/README.md#settings-dashboard) |
 | [`docs/`](docs/) | Hardware and architecture documents |
 | [`static/`](static/) | Install web page (GitHub Pages) |
 | [`.github/workflows/`](.github/workflows/) | Firmware build and release pipeline ([RELEASING.md](RELEASING.md)) |

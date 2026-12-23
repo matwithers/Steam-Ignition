@@ -43,6 +43,7 @@ docs/
   architecture.md          How each feature works and why
 home-assistant/
   light-bar-card.yaml      Dashboard card for users to paste into HA; uses the entity ids of the firmware
+  settings-dashboard.yaml  Optional dashboard with the settings in groups. No comments in it: HA asks about them on paste
 firmware/                  ESPHome
   README.md                Install, Home Assistant setup, developer notes
   c0m4t-ignition.yaml      Core config (every board runs this)
@@ -99,7 +100,8 @@ Full detail is in `docs/hardware.md`. The ones that bite:
 - **Entity names:** HA sorts each section of the device page by name, so start a name with its group
   (Controller, Light Bar, Night Mode, PC). Avoid renaming: it gives users a new entity id, and the
   saved value is lost unless `on_boot` carries it over. If you must, add it there, to the table in
-  `firmware/README.md` and, if used, to the dashboard card.
+  `firmware/README.md` and, if used, to the files in
+  `home-assistant/`. Those are optional extras: the device page alone must always be enough.
 - The power switch output must never be left asserted. Pulses go through one script with a
   fixed maximum length, and the output has `restore_mode: ALWAYS_OFF`.
 - Custom C++ lives in `firmware/components/<name>/` as ESPHome external components with a

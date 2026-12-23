@@ -1,0 +1,107 @@
+views:
+  - title: Settings
+    type: sections
+    max_columns: 3
+    sections:
+      - type: grid
+        cards:
+          - type: entities
+            title: Controllers
+            show_header_toggle: false
+            entities:
+              - entity: switch.c0m4t_ignition_controller_wake
+                name: Wake the PC
+              - entity: switch.c0m4t_ignition_controller_wake_ble
+                name: Also BLE (Xbox)
+              - entity: number.c0m4t_ignition_controller_wake_guard_time
+                name: Guard time
+              - entity: text.c0m4t_ignition_pc_bluetooth_address
+                name: PC Bluetooth address
+              - type: section
+                label: Allowed controllers
+              - entity: text.c0m4t_ignition_controller_1
+                name: Controller 1
+              - entity: text.c0m4t_ignition_controller_2
+                name: Controller 2
+              - entity: text.c0m4t_ignition_controller_3
+                name: Controller 3
+              - entity: text.c0m4t_ignition_controller_4
+                name: Controller 4
+              - entity: button.c0m4t_ignition_controller_allow_last_seen
+                name: Allow last seen
+              - type: button
+                name: Clear all
+                icon: mdi:playlist-remove
+                action_name: Press
+                tap_action:
+                  action: perform-action
+                  perform_action: button.press
+                  target:
+                    entity_id: button.c0m4t_ignition_controller_clear_all
+                  confirmation:
+                    text: Clear all 4 controllers?
+      - type: grid
+        cards:
+          - type: entities
+            title: Light Bar
+            show_header_toggle: false
+            entities:
+              - entity: select.c0m4t_ignition_light_bar_control
+                name: Control
+              - entity: number.c0m4t_ignition_light_bar_leds
+                name: LEDs
+              - entity: switch.c0m4t_ignition_light_bar_status_animations
+                name: Status animations
+              - entity: switch.c0m4t_ignition_light_bar_use_bridge
+                name: Use bridge
+              - type: section
+                label: Looks
+              - entity: light.c0m4t_ignition_light_bar_at_power_on
+                name: Power on
+              - entity: light.c0m4t_ignition_light_bar_at_power_off
+                name: Power off
+              - entity: light.c0m4t_ignition_light_bar_at_sleep
+                name: Sleep
+              - entity: light.c0m4t_ignition_light_bar_at_wake
+                name: Wake
+      - type: grid
+        cards:
+          - type: entities
+            title: Night Mode
+            show_header_toggle: false
+            entities:
+              - entity: select.c0m4t_ignition_night_mode
+                name: Night mode
+              - entity: number.c0m4t_ignition_night_mode_brightness
+                name: Brightness
+              - type: conditional
+                conditions:
+                  - entity: select.c0m4t_ignition_night_mode
+                    state: Scheduled
+                row:
+                  entity: time.c0m4t_ignition_night_mode_start
+                  name: Start
+              - type: conditional
+                conditions:
+                  - entity: select.c0m4t_ignition_night_mode
+                    state: Scheduled
+                row:
+                  entity: time.c0m4t_ignition_night_mode_end
+                  name: End
+          - type: entities
+            title: PC
+            show_header_toggle: false
+            entities:
+              - entity: select.c0m4t_ignition_pc_sleep_detection
+                name: Sleep detection
+              - type: button
+                name: Force off
+                icon: mdi:power-plug-off
+                action_name: Press
+                tap_action:
+                  action: perform-action
+                  perform_action: button.press
+                  target:
+                    entity_id: button.c0m4t_ignition_pc_force_off
+                  confirmation:
+                    text: Force the PC off? Anything unsaved is lost.

@@ -13,6 +13,7 @@ Needs **ESPHome 2026.12 or newer**.
 | `components/controller_wake/` | External component: wakes the PC when a paired controller is switched on |
 | `components/lightbar_link/` | External component: the USB link from the PC's light bar bridge, and Steam's effects |
 | `../home-assistant/light-bar-card.yaml` | A dashboard card for the light bar, see [Dashboard card](#dashboard-card) |
+| `../home-assistant/settings-dashboard.yaml` | Optional dashboard with the settings in groups, see [Settings dashboard](#settings-dashboard) |
 | `reference/steam-machine-control.yaml` | First prototype config, kept unchanged for reference |
 
 ## What you get in Home Assistant
@@ -20,7 +21,8 @@ Needs **ESPHome 2026.12 or newer**.
 Home Assistant sorts each section of the device page by name, so in Configuration the settings are
 grouped by how their names start: **Controller** (who can wake the PC, and when), **Light Bar**,
 **Night Mode** and **PC**. For everyday use, the [dashboard card](#dashboard-card) has the light bar
-controls in one place.
+controls in one place, and there is a [settings dashboard](#settings-dashboard) with proper groups. Both are
+optional.
 
 | Entity | Type | What |
 |---|---|---|
@@ -81,7 +83,29 @@ id in any automation, script or dashboard that uses an old one**.
 **Debug Logging** kept its name and moved to Diagnostic. Home Assistant moves it the next time it
 restarts or the device is reloaded.
 
-### Dashboard card
+### Optional: dashboards
+
+The board works without these: every setting is on its device page as soon as you add it. They only show
+the same settings in a nicer layout, using HA's built-in cards, so there is nothing else to install and
+you can delete them at any time.
+
+#### Settings dashboard
+
+[`home-assistant/settings-dashboard.yaml`](../home-assistant/settings-dashboard.yaml) shows the
+Configuration settings in groups. Force off and Clear all ask before they do anything, and the night
+times only show when Night Mode is Scheduled.
+
+![The settings dashboard](../docs/img/settings-dashboard.png)
+
+1. Go to **Settings > Dashboards > Add dashboard > New dashboard from scratch**. Call it "Steam
+   Machine" and press **Create**.
+2. Open it from the sidebar. Press the pencil, then **⋮ > Raw configuration editor**.
+3. Replace everything there with the contents of the file, then press **Save** and close the editor.
+
+Use a new dashboard, because this replaces everything on the one you paste it into. If rows say
+"Entity not found", see step 3 under the card below.
+
+#### Dashboard card
 
 [`home-assistant/light-bar-card.yaml`](../home-assistant/light-bar-card.yaml) puts the light bar's
 colour, brightness, effect and speed on one card, with Light Bar Control and Night Mode below. (HA's

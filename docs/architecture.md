@@ -111,12 +111,12 @@ commands: page scan on, LE passive scan on, reject connection request.
 ## 4. Home Assistant integration
 
 The device is a normal ESPHome node. Home Assistant discovers it once it is on Wi-Fi; the Device
-Builder is optional. Settings are grouped into HA child devices: Controller,
-Light Bar and Night Mode each have a page under the board's own. ESPHome can't group or hide entities at run time,
-so the everyday light bar controls are also on a dashboard card, `home-assistant/light-bar-card.yaml`.
+Builder is optional. Settings are grouped into HA child devices: Controller, Light Bar and Night Mode
+each have a page under the board's own. ESPHome can't hide entities at run time, or put controls side by
+side, so the everyday light bar controls are also on a dashboard card, `home-assistant/light-bar-card.yaml`.
 
-ESPHome saves a setting under a hash of its entity's name. The settings renamed in December 2026 are
-copied from their old names at boot, before they load (`on_boot`, priority 1100).
+ESPHome saves a setting under a hash of its entity's name and page. The settings renamed or moved to a page in
+December 2026 are copied from their old places at boot, before they load (`on_boot`, priority 1100).
 
 The entities:
 

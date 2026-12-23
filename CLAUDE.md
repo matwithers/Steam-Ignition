@@ -97,11 +97,13 @@ Full detail is in `docs/hardware.md`. The ones that bite:
 - Anything Home Assistant should change at run time (controller MACs, wake enabled, LED mode)
   is a `text`, `switch`, `select` or `number` entity with `restore_value` / `restore_mode`, so
   the device is fully configurable from HA after adoption.
-- **Entity names:** HA sorts each section of the device page by name, so start a name with its group
-  (Controller, Light Bar, Night Mode, PC). Avoid renaming: it gives users a new entity id, and the
-  saved value is lost unless `on_boot` carries it over. If you must, add it there, to the table in
-  `firmware/README.md` and, if used, to the files in
-  `home-assistant/`. Those are optional extras: the device page alone must always be enough.
+- **Entity names and pages:** settings are grouped into HA child devices (`esphome: devices:`):
+  Controller, Light Bar and Night Mode; the PC and general ones stay on the board's page. HA puts the page's
+  name in front of the entity's in the entity id, so don't repeat it: `name: "Speed"` with
+  `device_id: page_light_bar` is `..._light_bar_speed`. Avoid renaming or moving between pages: the id can
+  change, and the saved value is lost unless `on_boot` carries it over. If you must, add it there, to the
+  table in `firmware/README.md` if the id changes and, if used, to the files in `home-assistant/`. Those
+  are optional extras: the device pages alone must always be enough.
 - The power switch output must never be left asserted. Pulses go through one script with a
   fixed maximum length, and the output has `restore_mode: ALWAYS_OFF`.
 - Custom C++ lives in `firmware/components/<name>/` as ESPHome external components with a

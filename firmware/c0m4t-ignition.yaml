@@ -11,9 +11,9 @@
 #  - No Wi-Fi details or keys inside. Wi-Fi is set on the "C0M4T Ignition Setup" hotspot (or by
 #    the Device Builder after "Take Control"); HA gives each board its own API key when it is added.
 #  - Everything else is set in Home Assistant on the device page; "Setup Status" says what's missing.
-#  - Home Assistant sorts each section of that page by name, so names start with what they belong
-#    to: Controller, Light Bar, Night Mode or PC. Renaming an entity resets its saved value unless
-#    it is carried over (see on_boot), and gives it a new entity id in HA.
+#  - Settings are grouped into pages in Home Assistant (see devices below). PC and general ones are
+#    on the board's own page. Renaming an entity or changing its page resets its saved value unless
+#    it is carried over (see on_boot), and can give it a new entity id in HA.
 
 substitutions:
   name: c0m4t-ignition
@@ -40,6 +40,15 @@ esphome:
   friendly_name: ${friendly_name}
   name_add_mac_suffix: true     # c0m4t-ignition-XXXXXX, so several boards never clash
   min_version: 2026.12.0
+  # In HA, each of these is a page of its own under the board, so the settings come in groups instead
+  # of one long list. An entity goes on a page with device_id; without one it's on the board's page.
+  # HA puts the page's name in front of the entity's for the entity id: "Speed" on "Light Bar" is
+  # ..._light_bar_speed. Renaming an entity or moving it to or from a page resets its saved value,
+  # unless on_boot carries it over.
+  devices:
+    - { id: page_controller, name: Controller, relation: child }
+    - { id: page_light_bar, name: Light Bar, relation: child }
+    - { id: page_night_mode, name: Night Mode, relation: child }
   project:
     name: c0m4t.ignition
     version: dev  # the factory file's version is set by the release build
@@ -61,6 +70,44 @@ esphome:
             carry_over("Status Animations", "Light Bar Status Animations", sizeof(bool));
             carry_over("Use Light Bar Bridge", "Light Bar Use Bridge", sizeof(bool));
             carry_over("Sleep Detection", "PC Sleep Detection", sizeof(size_t));
+        # Then the ones that moved to a page (see devices), from the names they had before. The page
+        # is part of the key. Times and texts add something of their own to it (template_time.cpp
+        # and template_text.cpp in ESPHome).
+        - lambda: |-
+            const auto to_page = [](const char *from, EntityBase *to, size_t size, uint32_t version = 0,
+                                    uint32_t extra = 0) {
+              uint8_t value[sizeof(light::LightStateRTCState)];  // the largest of them
+              const uint32_t old_key = (fnv1_hash(from) ^ version) + extra;
+              const uint32_t new_key = (to->get_entity_key() ^ to->get_device_id() ^ version) + extra;
+              auto pref = global_preferences->make_preference(size, new_key);
+              migrate_preference(pref, value, size, old_key, new_key);  // keeps a newer value
+            };
+            const auto text_to_page = [&](const char *from, text::Text *to) {
+              const auto &t = to->traits;
+              to_page(from, to, t.get_max_length() + 1, 0, (t.get_min_length() << 2) + (t.get_max_length() << 4) +
+                                                               (fnv1_hash(t.get_pattern_c_str()) << 6));
+            };
+            to_page("Controller Wake", id(wake_enabled), sizeof(bool));
+            to_page("Controller Wake BLE", id(ble_wake), sizeof(bool));
+            to_page("Controller Wake Guard Time", id(wake_guard), sizeof(float));
+            text_to_page("Controller 1", id(controller_1));
+            text_to_page("Controller 2", id(controller_2));
+            text_to_page("Controller 3", id(controller_3));
+            text_to_page("Controller 4", id(controller_4));
+            to_page("Light Bar", id(lightbar), sizeof(light::LightStateRTCState));
+            to_page("Light Bar at Power On", id(look_power_on), sizeof(light::LightStateRTCState));
+            to_page("Light Bar at Power Off", id(look_power_off), sizeof(light::LightStateRTCState));
+            to_page("Light Bar at Sleep", id(look_sleep), sizeof(light::LightStateRTCState));
+            to_page("Light Bar at Wake", id(look_wake), sizeof(light::LightStateRTCState));
+            to_page("Light Bar Control", id(lightbar_source), sizeof(size_t));
+            to_page("Light Bar LEDs", id(lightbar_led_count), sizeof(float));
+            to_page("Light Bar Speed", id(lightbar_speed), sizeof(float));
+            to_page("Light Bar Status Animations", id(status_animations), sizeof(bool));
+            to_page("Light Bar Use Bridge", id(use_bridge), sizeof(bool));
+            to_page("Night Mode", id(night_mode), sizeof(size_t));
+            to_page("Night Mode Brightness", id(night_brightness), sizeof(float));
+            to_page("Night Mode Start", id(night_start), sizeof(datetime::TimeEntityRestoreState), 194434060U);
+            to_page("Night Mode End", id(night_end), sizeof(datetime::TimeEntityRestoreState), 194434060U);
     - priority: 600
       then:
         - lambda: |-
@@ -170,7 +217,8 @@ switch:
   # The waking, refused and failed boot animations on the light bar.
   - platform: template
     id: status_animations
-    name: "Light Bar Status Animations"
+    name: "Status Animations"
+    device_id: page_light_bar
     icon: mdi:led-strip
     optimistic: true
     restore_mode: RESTORE_DEFAULT_ON
@@ -184,7 +232,8 @@ switch:
   # bar is then HA's, and nothing waits for the bridge or reports it missing.
   - platform: template
     id: use_bridge
-    name: "Light Bar Use Bridge"
+    name: "Use Bridge"
+    device_id: page_light_bar
     icon: mdi:bridge
     optimistic: true
     restore_mode: RESTORE_DEFAULT_ON
@@ -227,7 +276,8 @@ switch:
   # households (DualSense, 8BitDo, Switch Pro) can switch this off to keep the radio quieter.
   - platform: template
     id: ble_wake
-    name: "Controller Wake BLE"
+    name: "Wake BLE"
+    device_id: page_controller
     icon: mdi:bluetooth-connect
     optimistic: true
     restore_mode: RESTORE_DEFAULT_ON
@@ -239,7 +289,8 @@ switch:
 
   - platform: template
     id: wake_enabled
-    name: "Controller Wake"
+    name: "Wake"
+    device_id: page_controller
     icon: mdi:controller
     optimistic: true
     restore_mode: RESTORE_DEFAULT_ON
@@ -270,7 +321,8 @@ button:
 
   # Easiest way to fill the list: with the PC off, switch the controller on, then press this.
   - platform: template
-    name: "Controller Allow Last Seen"
+    name: "Allow Last Seen"
+    device_id: page_controller
     icon: mdi:controller-classic
     entity_category: config
     on_press:
@@ -291,7 +343,8 @@ button:
           ESP_LOGW("setup", "All 4 controller slots are full: clear one first");
 
   - platform: template
-    name: "Controller Clear All"
+    name: "Clear All"
+    device_id: page_controller
     icon: mdi:playlist-remove
     entity_category: config
     on_press:
@@ -591,14 +644,16 @@ binary_sensor:
   # Keeps the last answer while the PC is off. Details in "Light Bar Bridge".
   - platform: template
     id: bridge_outdated
-    name: "Light Bar Bridge Update"
+    name: "Bridge Update"
+    device_id: page_light_bar
     device_class: update
     lambda: return id(use_bridge).state && id(steamos_bar).bridge_outdated();
 
   # On while night mode is dimming (or darkening) the light bar.
   - platform: template
     id: night_active
-    name: "Night Mode Active"
+    name: "Active"
+    device_id: page_night_mode
     icon: mdi:weather-night
 
 interval:
@@ -719,7 +774,8 @@ text_sensor:
   # Version of the light bar bridge on the PC compared with this firmware's.
   - platform: template
     id: bridge_status
-    name: "Light Bar Bridge"
+    name: "Bridge"
+    device_id: page_light_bar
     icon: mdi:bridge
     entity_category: diagnostic
     update_interval: 10s
@@ -805,7 +861,8 @@ text_sensor:
 
   - platform: template
     id: wake_status
-    name: "Controller Wake Status"
+    name: "Wake Status"
+    device_id: page_controller
     entity_category: diagnostic
     update_interval: 2s
     lambda: |-
@@ -857,7 +914,8 @@ text:
 
   - platform: template
     id: controller_1
-    name: "Controller 1"
+    name: "1"
+    device_id: page_controller
     icon: mdi:controller
     entity_category: config
     mode: text
@@ -870,7 +928,8 @@ text:
 
   - platform: template
     id: controller_2
-    name: "Controller 2"
+    name: "2"
+    device_id: page_controller
     icon: mdi:controller
     entity_category: config
     mode: text
@@ -883,7 +942,8 @@ text:
 
   - platform: template
     id: controller_3
-    name: "Controller 3"
+    name: "3"
+    device_id: page_controller
     icon: mdi:controller
     entity_category: config
     mode: text
@@ -896,7 +956,8 @@ text:
 
   - platform: template
     id: controller_4
-    name: "Controller 4"
+    name: "4"
+    device_id: page_controller
     icon: mdi:controller
     entity_category: config
     mode: text
@@ -910,7 +971,8 @@ text:
 number:
   - platform: template
     id: wake_guard
-    name: "Controller Wake Guard Time"
+    name: "Wake Guard Time"
+    device_id: page_controller
     icon: mdi:timer-sand
     entity_category: config
     unit_of_measurement: s
@@ -926,7 +988,8 @@ number:
   # HA effects are stretched across this many LEDs.
   - platform: template
     id: lightbar_led_count
-    name: "Light Bar LEDs"
+    name: "LEDs"
+    device_id: page_light_bar
     icon: mdi:led-strip-variant
     entity_category: config
     min_value: 1
@@ -943,7 +1006,8 @@ number:
   # The "SteamOS" effect keeps the speed set in Steam.
   - platform: template
     id: lightbar_speed
-    name: "Light Bar Speed"
+    name: "Speed"
+    device_id: page_light_bar
     icon: mdi:speedometer
     unit_of_measurement: "%"
     min_value: 1
@@ -962,7 +1026,8 @@ number:
   # whichever is changed (or Steam's mirror changes). Setting it doesn't switch the bar on.
   - platform: template
     id: lightbar_brightness
-    name: "Light Bar Brightness"
+    name: "Brightness"
+    device_id: page_light_bar
     icon: mdi:brightness-6
     unit_of_measurement: "%"
     min_value: 1
@@ -982,7 +1047,8 @@ number:
   # 0 switches it off.
   - platform: template
     id: night_brightness
-    name: "Night Mode Brightness"
+    name: "Brightness"
+    device_id: page_night_mode
     icon: mdi:brightness-4
     entity_category: config
     unit_of_measurement: "%"
@@ -1005,7 +1071,8 @@ number:
 select:
   - platform: template
     id: lightbar_source
-    name: "Light Bar Control"
+    name: "Control"
+    device_id: page_light_bar
     icon: mdi:led-strip-variant
     entity_category: config
     optimistic: true
@@ -1047,7 +1114,8 @@ select:
   # location); "On" and "Off" are for HA automations or by hand.
   - platform: template
     id: night_mode
-    name: "Night Mode"
+    name: None  # takes the name of its page
+    device_id: page_night_mode
     icon: mdi:weather-night
     optimistic: true
     restore_value: true
@@ -1065,7 +1133,8 @@ datetime:
   - platform: template
     id: night_start
     type: time
-    name: "Night Mode Start"
+    name: "Start"
+    device_id: page_night_mode
     icon: mdi:weather-night
     entity_category: config
     optimistic: true
@@ -1077,7 +1146,8 @@ datetime:
   - platform: template
     id: night_end
     type: time
-    name: "Night Mode End"
+    name: "End"
+    device_id: page_night_mode
     icon: mdi:weather-sunny
     entity_category: config
     optimistic: true
@@ -1097,7 +1167,8 @@ light:
   - platform: esp32_rmt_led_strip
     id: lightbar
     output_id: lightbar_strip
-    name: "Light Bar"
+    name: None  # takes the name of its page
+    device_id: page_light_bar
     pin: ${lightbar_pin}
     num_leds: ${lightbar_max_leds}  # buffer size; "Light Bar LEDs" sets how many are used
     chipset: WS2812
@@ -1182,7 +1253,8 @@ light:
   - platform: bar_status
     id: look_power_on
     moment: power_on
-    name: "Light Bar at Power On"
+    name: "At Power On"
+    device_id: page_light_bar
     icon: mdi:power
     entity_category: config
     default_transition_length: 0s
@@ -1193,7 +1265,8 @@ light:
   - platform: bar_status
     id: look_power_off
     moment: power_off
-    name: "Light Bar at Power Off"
+    name: "At Power Off"
+    device_id: page_light_bar
     icon: mdi:power-off
     entity_category: config
     default_transition_length: 0s
@@ -1204,7 +1277,8 @@ light:
   - platform: bar_status
     id: look_sleep
     moment: sleep
-    name: "Light Bar at Sleep"
+    name: "At Sleep"
+    device_id: page_light_bar
     icon: mdi:power-sleep
     entity_category: config
     default_transition_length: 0s
@@ -1215,7 +1289,8 @@ light:
   - platform: bar_status
     id: look_wake
     moment: wake
-    name: "Light Bar at Wake"
+    name: "At Wake"
+    device_id: page_light_bar
     icon: mdi:weather-sunset-up
     entity_category: config
     default_transition_length: 0s

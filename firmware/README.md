@@ -18,9 +18,10 @@ Needs **ESPHome 2026.12 or newer**.
 
 ## What you get in Home Assistant
 
-Home Assistant sorts each section of the device page by name, so in Configuration the settings are
-grouped by how their names start: **Controller** (who can wake the PC, and when), **Light Bar**,
-**Night Mode** and **PC**. For everyday use, the [dashboard card](#dashboard-card) has the light bar
+The board has its own page in Home Assistant, for the PC and general settings, and three more pages
+under it (**Child devices**): **Controller** (who can wake the PC, and when), **Light Bar** and
+**Night Mode**. On those, names are short: **Light Bar Speed** in this guide is **Speed** on the Light
+Bar page. Entity ids have both, such as `number.…_light_bar_speed`. For everyday use, the [dashboard card](#dashboard-card) has the light bar
 controls in one place, and there is a [settings dashboard](#settings-dashboard) with proper groups. Both are
 optional.
 
@@ -61,6 +62,22 @@ optional.
 | Debug Logging | switch (diagnostic) | More detail in the logs for controller wake, the light bar link and PC state. Off by default, kept across restarts. See [Debug logging](#debug-logging) |
 | Allowed Controllers | diagnostic | The list as the board understood it, and a warning if an address was mistyped |
 | Power LED, Last Wake Controller, Last Bluetooth Device Seen, Controller Wake Status | diagnostic | For troubleshooting |
+
+### More than one board
+
+Every board runs the same firmware and gets its own name, page and settings, so they don't mix. Add
+them one at a time, because the setup hotspot has the same name on each:
+
+1. Follow [Install](#install-no-yaml-no-device-builder) for one board, up to and including adding it in
+   Home Assistant. Give it a name and area there, such as "Lounge Steam Machine", so you can tell them apart.
+2. Then power up the next one.
+
+In the Device Builder, use **Take Control** on each board. Don't copy one board's file for another: they
+would end up with the same name.
+
+The [dashboards](#optional-dashboards) are for one board each. For another board, paste the file
+again and replace `c0m4t_ignition` with what that board's entity ids start with. The rest of each id is
+the same on every board.
 
 ### Renamed settings
 

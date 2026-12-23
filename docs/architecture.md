@@ -46,7 +46,7 @@ U2 shorts the motherboard PWR SW pins while GPIO25 is high.
   hardware force off). The output is `restore_mode: ALWAYS_OFF` and the script always ends by
   releasing it, so a crash or reboot cannot leave the button held.
 - Home Assistant gets:
-  - `button` **Power** (short press)
+  - `button` **Power Button** (short press)
   - `button` **PC Force Off** (long press, in the config section so it is not pressed by accident)
   - `switch` **PC** whose state follows the sensed state: turn on = short press only if Off or
     Sleeping; turn off = short press only if On (the OS then shuts down or sleeps per its settings).

@@ -95,6 +95,4 @@ reads up to the first NUL.
 
 ## Still to check on a real PC
 
-- Does the board hear `SLEEP` and `BYE off`? `journalctl -u c0m4t-lightbar -b -1` after a shutdown should end
-  with "Told the board: stopping (off)".
 - Does opening the port restart the board? (Watch Home Assistant's uptime when the service starts.)

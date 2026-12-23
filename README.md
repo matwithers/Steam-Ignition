@@ -13,7 +13,7 @@ Home Assistant as an ESPHome device.
 
 | Feature | How | Status |
 |---|---|---|
-| PC state (on / asleep / off) in Home Assistant | Reads the motherboard PWR LED header through an optocoupler. If the LED is dark in sleep, the light bar bridge on the PC says which one it is | On and off working on hardware; telling sleep from off is still being checked |
+| PC state (on / asleep / off) in Home Assistant | Reads the motherboard PWR LED header through an optocoupler. If the LED is dark in sleep, the light bar bridge on the PC says which one it is | Working on hardware, including telling sleep from off on a PC whose LED is dark in sleep |
 | Power on, power off, sleep and wake hooks | **PC Event** in Home Assistant for automations | Working on hardware |
 | Light bar looks for those four moments | Optional, off by default | Working on hardware |
 | Power on, sleep, wake, force off from Home Assistant | Pulses the motherboard PWR SW header through an optocoupler | Power press working on hardware; sleep and force off from HA not yet checked |

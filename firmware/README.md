@@ -42,7 +42,7 @@ optional.
 | Night Mode Brightness | number (config) | How bright the bar is at night, as a share of its normal brightness (default 30 %). 0 % switches it off |
 | SteamOS Light Bar | diagnostic | What SteamOS last asked for, and whether the PC is still sending |
 | Light Bar Bridge Update | binary sensor (update) | On when the light bar bridge on the PC (`linux/`) is older than the one this firmware goes with. See [Updates](#updates) |
-| Light Bar Bridge | diagnostic | The bridge's version on the PC: Up to date (v2), Out of date (v1, latest v2), Newer than the firmware, or Not heard from yet |
+| Light Bar Bridge | diagnostic | The bridge's version on the PC: Up to date, Out of date, Newer than the firmware or Not heard from yet, with the version numbers when known. Not used if Light Bar Use Bridge is off |
 | USB Link | diagnostic | The light bar link from the PC: Working, Garbled data from the PC, or Nothing from the PC. Keeps its last answer while the PC is off or booting, and waits 90 s before saying the link is gone. Byte and message counts are in the logs |
 | Firmware | update | New releases, one click to install |
 | Setup Status | text sensor | What still needs setting up, or Ready |
@@ -292,8 +292,18 @@ Short animations over whatever the bar is showing, from Steam or HA:
 3. **Finish on the device page.** **Setup Status** says what's missing. Fill in
    **PC Bluetooth Address** (see below) and it changes to **Ready**.
 
-Every board runs the same firmware and names itself `c0m4t-ignition-XXXXXX` from its MAC, so
-you can have as many as you like in one house.
+### More than one board
+
+Every board runs the same firmware and names itself `c0m4t-ignition-XXXXXX` from its MAC, so you can
+have as many as you like in one house. Each has its own device page and settings in Home Assistant.
+
+- **Set them up one at a time.** The setup hotspot has the same name on every board, so finish the steps
+  above for one before you power up the next.
+- **Give each its own name and area** when you add it in Home Assistant, so you can tell them apart.
+- **In the Device Builder, use Take Control on each board.** Don't copy the first board's file: both boards
+  could end up with the same name.
+- **The optional dashboards cover one board each.** For another board, paste the file again (the settings
+  dashboard into a new dashboard) and replace `c0m4t_ignition` with what that board's entity ids start with.
 
 ### Using the ESPHome Device Builder instead (optional)
 If you'd rather manage the board in the Device Builder, the usual way with Wi-Fi from your

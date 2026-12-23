@@ -19,7 +19,7 @@ Home Assistant as an ESPHome device.
 | Power on, sleep, wake, force off from Home Assistant | Pulses the motherboard PWR SW header through an optocoupler | Power press working on hardware; sleep and force off from HA not yet checked |
 | Case power button and power LED | Wired through the board in hardware, so they work even with the ESP32 off | Done (hardware) |
 | Wake on controller | While the PC is off or asleep the ESP32 takes the PC's Bluetooth address, so a paired controller that tries to reconnect reaches the ESP32 instead, which then presses power. Classic BT and BLE (Xbox). | Working on hardware with two 8BitDo Ultimate 2C (Classic BT). BLE (Xbox) not yet tested |
-| Configure from Home Assistant | Every setting is on the device page, grouped by name. No YAML | Working |
+| Configure from Home Assistant | Every setting is on the board's pages, in groups. No YAML | Working |
 | ARGB light bar from Home Assistant | 13 effects, with colour, speed and brightness, with or without the SteamOS bridge. A [dashboard card](firmware/README.md#dashboard-card) puts them in one place | Effects working on hardware |
 | Night mode | Dims or darkens the bar on a schedule, from sunset to sunrise, or by automation, whoever controls it | Working on hardware |
 | Status animations | Waking, controller refused, failed boot | Working on hardware |

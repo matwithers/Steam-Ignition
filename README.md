@@ -83,6 +83,25 @@ Mat isn't convinced how useful these are (December 2026).
 ### Optional
 - [ ] The PC tells the board its Bluetooth address and paired controllers over the USB link, so they needn't be typed in
 
+### Ideas
+- [ ] **Firmware without Home Assistant:** an alternative build for people who don't use HA, set up and
+  controlled from a web page the board serves itself. Not started. The groundwork, from a look at the
+  code and ESPHome 2026.12:
+  - **Unaffected:** power, PC state, controller wake, the light bar and its effects, the SteamOS bridge and
+    the Wi-Fi setup hotspot. None of the C++ components need HA, and settings are saved on the board.
+  - **Web page:** ESPHome's `web_server` can show the existing settings and buttons, in groups, and
+    install the updates the board already finds on GitHub.
+  - **To replace:** the clock for scheduled night mode (HA today; internet time plus a time zone
+    setting), and HA's sun for **Sunset to Sunrise** (ESPHome's `sun` plus a location setting).
+  - **To remove:** the HA connection (`api:`), which by default restarts a board that HA has stopped
+    connecting to after 15 minutes. HA automations on **PC Event** have no equivalent.
+  - **To build:** a second factory file with its own update manifest, a choice on the install page, and
+    wording that doesn't mention HA.
+  - **Open questions:** a separate build, or one firmware for everyone with the web page as an option? Is
+    ESPHome's stock page good enough, or does it need our own? How does each user set a password (ESPHome
+    fixes it at build time, and the page can press power)? Is there enough free memory with Bluetooth and
+    the web page both running (to measure on a board)?
+
 ### Done
 - [x] **Home Assistant, power and controller wake:** PC state, power and force off buttons, wake from
   Classic Bluetooth and BLE controllers with a guard time, up to 4 allowed controllers

@@ -84,6 +84,12 @@ Mat isn't convinced how useful these are (December 2026).
 - [ ] The PC tells the board its Bluetooth address and paired controllers over the USB link, so they needn't be typed in
 
 ### Ideas
+- [ ] **Clearer settings in Home Assistant**, more so with several boards in one house. Parked in December 2026
+  - **Group pages:** Controller, Light Bar and Night Mode each get a page under the board's own, instead of one
+    long Configuration list. Built on the branch `claude/project-thread-xra86o` (commit `ed835ea`): it compiles, and
+    saved settings and entity ids carried over with simulated boards, three in one HA. Not tried on a real board.
+  - **Settings dashboard:** the [optional one](firmware/README.md#settings-dashboard) works, but covers one
+    board, so each board needs its own copy with its own entity ids.
 - [ ] **Firmware without Home Assistant:** an alternative build for people who don't use HA, set up and
   controlled from a web page the board serves itself. Not started. The groundwork, from a look at the
   code and ESPHome 2026.12:

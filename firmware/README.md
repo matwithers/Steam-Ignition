@@ -1,6 +1,6 @@
 # Firmware (ESPHome)
 
-ESPHome configuration and external components for the C0M4T Ignition board (ESP32 DevKit V1).
+ESPHome configuration and external components for the C0M4T Ignition board (ESP32 DevKitC V4).
 Needs **ESPHome 2026.12 or newer**.
 
 | File | What |
@@ -30,7 +30,7 @@ optional.
 | PC Power | binary sensor | On or not |
 | PC Event | event | Fires `power_on`, `power_off`, `sleep` or `wake`, for automations. See [Power and sleep hooks](#power-and-sleep-hooks) |
 | PC | switch | Turn on: presses power if the PC is off or asleep. Turn off: presses power once if it is on (the OS decides shut down or sleep). |
-| Power Button | button | Short press (250 ms). If presses do nothing, check that jumpers JP1 and JP2 are fitted on the board |
+| Power Button | button | Short press (250 ms). If presses do nothing, check that jumpers JP1 and JP2 are fitted on the board, then try the motherboard's power switch lead the other way round |
 | Light Bar | light | The ARGB bar, with effects. Only lights while the PC is on (it runs from SATA power). Effect **SteamOS** shows what Steam set (needs `linux/` on the PC); the entity then shows it too, see [The light bar in automations](#the-light-bar-in-automations). |
 | Light Bar Control | select (config) | **SteamOS**: the bar follows Steam whenever the PC is on, starting from the last settings it remembers. You can still change it from HA, but the next change in Steam takes it back. **Home Assistant**: the bar is HA's, whatever Steam sends. It carries on with the nearest effect to Steam's until you change it. See [Effects from Home Assistant](#effects-from-home-assistant) |
 | Light Bar Speed | number | Speed of the effects run from HA, 1 to 100 % (default 50 %). Every 25 % doubles or halves it. The SteamOS effect keeps the speed set in Steam |
@@ -53,7 +53,7 @@ optional.
 | Controller Allow Last Seen | button (config) | Puts the last controller that called the PC into the first empty slot |
 | Controller Clear All | button (config) | Empties all 4 slots |
 | Controller Wake Guard Time | number (config) | Seconds to ignore controllers after the PC turns off (default 60) |
-| Light Bar LEDs | number (config) | How many LEDs the light bar has (default 28, up to 120). Steam's 17 zones and the HA effects stretch across them. Takes effect straight away and is kept across restarts |
+| Light Bar LEDs | number (config) | How many LEDs the light bar has (default 28, up to 120). With more than about 30, mind the board's [2.5 A fuse](../docs/hardware.md#power). Steam's 17 zones and the HA effects stretch across them. Takes effect straight away and is kept across restarts |
 | Light Bar at Power On, Power Off, Sleep, Wake | lights (config) | An optional look for the bar at each of these moments. On = show it, off (the default) = no look. See [Power and sleep hooks](#power-and-sleep-hooks) |
 | PC Sleep Detection | select (config) | How sleep is told from off when the power LED goes dark. **Inferred** (default): from what the light bar bridge last said. **Power LED**: dark is always off. A blinking LED means asleep in both |
 | Light Bar Status Animations | switch (config) | The waking, refused and failed boot animations on the light bar. On by default. See [Status animations](#status-animations) |

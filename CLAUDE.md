@@ -5,7 +5,7 @@ Guidance for Claude (and other AI assistants) working in this repository. Read t
 
 ## What this project is
 
-**C0M4T Ignition** is a small carrier board for an **ESP32 DevKit V1** that sits inside a DIY
+**C0M4T Ignition** is a small carrier board for an **ESP32 DevKitC V4** (38 pins) that sits inside a DIY
 "Steam Machine" style PC. It:
 
 1. Senses the PC's state from the motherboard **PWR LED** header (on / sleeping / off).

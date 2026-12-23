@@ -31,7 +31,7 @@ Home Assistant as an ESPHome device.
           Home Assistant  <── Wi-Fi (ESPHome API) ──┐
                                                     │
  Case PWR SW ──┐  (wired straight through)    ┌──────┴──────────┐
- Case PWR LED <┤                             │  ESP32 DevKit V1 │
+ Case PWR LED <┤                             │ ESP32 DevKitC V4 │
                ├── C0M4T Ignition carrier ───┤  (ESPHome)       │── ARGB ──> front LED bar (SATA 5 V)
  MB PWR SW  <──┤   (optocouplers U2, U3)     └──────┬──────────┘
  MB PWR LED ──>┘                                    │ USB (DevKit USB-UART) to MB USB header, powers ESP32

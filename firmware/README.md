@@ -219,8 +219,8 @@ effects run at **Light Bar Speed**.
 | Power Off | From when the PC starts to shut down until it is off. Not for a restart |
 | Sleep | For 2 seconds before the PC sleeps. The PC waits for it, so sleep takes 2 seconds longer |
 
-> Sleep and wake work on a real PC, both the events and the looks. Power on and power off aren't
-> confirmed on hardware yet. The looks are off by default, and PC Event doesn't depend on them.
+> All four events work on a real PC, and so does the light bar at each of them. The looks are off by
+> default, and PC Event doesn't depend on them.
 
 - Power Off and Sleep looks need the light bar bridge (v7 or newer), as the bar loses power once the
   PC is off or asleep.

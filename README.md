@@ -14,8 +14,8 @@ Home Assistant as an ESPHome device.
 | Feature | How | Status |
 |---|---|---|
 | PC state (on / asleep / off) in Home Assistant | Reads the motherboard PWR LED header through an optocoupler. If the LED is dark in sleep, the light bar bridge on the PC says which one it is | On and off working on hardware; telling sleep from off is still being checked |
-| Power on, power off, sleep and wake hooks | **PC Event** in Home Assistant for automations | Built; being tested on hardware (one sleep showed as `power_off`) |
-| Light bar looks for those four moments | Optional, off by default | Sleep and wake looks show on hardware. A flicker around them is fixed in bridge v7, not yet confirmed. Power on and power off not yet checked |
+| Power on, power off, sleep and wake hooks | **PC Event** in Home Assistant for automations | Working on hardware |
+| Light bar looks for those four moments | Optional, off by default | Working on hardware. Going straight from Steam's colour to the sleep look, without a dark gap, is not yet confirmed |
 | Power on, sleep, wake, force off from Home Assistant | Pulses the motherboard PWR SW header through an optocoupler | Power press working on hardware; sleep and force off from HA not yet checked |
 | Case power button and power LED | Wired through the board in hardware, so they work even with the ESP32 off | Done (hardware) |
 | Wake on controller | While the PC is off or asleep the ESP32 takes the PC's Bluetooth address, so a paired controller that tries to reconnect reaches the ESP32 instead, which then presses power. Classic BT and BLE (Xbox). | Working on hardware with two 8BitDo Ultimate 2C (Classic BT). BLE (Xbox) not yet tested |
@@ -69,9 +69,9 @@ To let SteamOS drive the light bar, also install the bridge on the PC: [linux/RE
 The first release was 26.12.1 (v1.0). Everything planned since then is built; what's left is below.
 
 ### Still to check on hardware
-- [x] **PC Event** and **PC Sleep Detection** (Inferred) for sleep and wake, on a PC whose LED is dark in sleep
-- [ ] **PC Event** for power on and power off
-- [ ] The four light bar looks: power on and power off, and no flicker at sleep and wake (bridge v7)
+- [x] **PC Event** for all four changes, with **PC Sleep Detection** on Inferred, on a PC whose LED is dark in sleep
+- [x] The light bar at power on, power off and wake
+- [ ] The sleep look follows Steam's colour without a dark gap
 - [ ] Sleep and force off from Home Assistant
 - [ ] A BLE (Xbox) controller
 
